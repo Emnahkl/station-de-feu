@@ -13,5 +13,6 @@
     <file>icons/search.png</file>
     <file>icons/stats.png</file>
     <file>icons/vehicules.png</file>
+    <file>oracle-net/sqlnet.ora</file>
   </qresource>
 </RCC>
