@@ -1,6 +1,8 @@
 #include "connection.h"
 
 #include <QDebug>
+#include <QDir>
+#include <QFileInfo>
 #include <QSettings>
 #include <QSqlDatabase>
 #include <QSqlError>
@@ -17,6 +19,50 @@ const int     kPort  = 1521;
 const QString kSid   = "xe";
 const QString kUser  = "firestation";
 const QString kPass  = "fire123";
+
+// Oracle clients from different homes cannot safely share DLL dependencies.
+// Make the folder registered for this DSN win over any other Oracle home in
+// PATH before Qt loads QODBC / the Oracle driver.
+void prioritizeDsnOracleHome()
+{
+#ifdef Q_OS_WIN
+    QString driverFile;
+    const QStringList roots = {
+        QStringLiteral("HKEY_CURRENT_USER\\SOFTWARE\\ODBC\\ODBC.INI"),
+        QStringLiteral("HKEY_LOCAL_MACHINE\\SOFTWARE\\ODBC\\ODBC.INI")
+    };
+
+    // A DSN may store its driver DLL directly, or reference a registered driver.
+    for (const QString &root : roots) {
+        QSettings dsn(root + QLatin1Char('\\') + kDsn, QSettings::NativeFormat);
+        driverFile = dsn.value(QStringLiteral("Driver")).toString();
+        if (!driverFile.isEmpty()) break;
+
+        QSettings dataSources(root + QStringLiteral("\\ODBC Data Sources"), QSettings::NativeFormat);
+        const QString driverName = dataSources.value(kDsn).toString();
+        if (driverName.isEmpty()) continue;
+
+        for (const QString &driverRoot : {
+                 QStringLiteral("HKEY_CURRENT_USER\\SOFTWARE\\ODBC\\ODBCINST.INI\\"),
+                 QStringLiteral("HKEY_LOCAL_MACHINE\\SOFTWARE\\ODBC\\ODBCINST.INI\\")}) {
+            QSettings registered(driverRoot + driverName, QSettings::NativeFormat);
+            driverFile = registered.value(QStringLiteral("Driver")).toString();
+            if (!driverFile.isEmpty()) break;
+        }
+        if (!driverFile.isEmpty()) break;
+    }
+
+    const QFileInfo driverInfo(driverFile);
+    if (!driverInfo.exists() || driverInfo.absolutePath().isEmpty()) return;
+
+    const QString oracleBin = QDir::toNativeSeparators(driverInfo.absolutePath());
+    QStringList path = qEnvironmentVariable("PATH").split(QLatin1Char(';'), Qt::SkipEmptyParts);
+    path.removeAll(oracleBin);
+    path.prepend(oracleBin);
+    qputenv("PATH", path.join(QLatin1Char(';')).toLocal8Bit());
+    qInfo() << "Prioritized Oracle ODBC home:" << oracleBin;
+#endif
+}
 
 // Pilotes ODBC Oracle installes sur ce PC (registre Windows) + noms courants
 QStringList pilotesOracle()
@@ -48,6 +94,8 @@ Connection::Connection() {}
 
 bool Connection::createconnect()
 {
+    prioritizeDsnOracleHome();
+
     if (!QSqlDatabase::isDriverAvailable("QODBC")) {
         m_err = "Le pilote Qt « QODBC » est introuvable (module Qt SQL / ODBC).";
         qDebug() << m_err;
@@ -82,7 +130,13 @@ bool Connection::createconnect()
     // 1. DSN ODBC "firestation_equipe" (s'il a ete cree dans l'ODBC 64 bits)
     QString e = essayer(kDsn, "DSN " + kDsn);
     if (e.isEmpty()) return true;
-    if (motDePasseRefuse(e)) return false;
+    // A DSN can point at a stale or different Oracle service. If it reports a
+    // locked account, still try the explicit server below before failing.
+    // A bad password (ORA-01017) remains fatal to avoid extra login attempts.
+    if (e.contains("ORA-01017", Qt::CaseInsensitive)) {
+        motDePasseRefuse(e);
+        return false;
+    }
 
     // 2. Sans DSN : pilote Oracle + adresse du serveur (rien a configurer dans ODBC)
     //    100.84.12.30 = serveur via Tailscale ; 127.0.0.1 = quand on est sur le PC serveur lui-meme
