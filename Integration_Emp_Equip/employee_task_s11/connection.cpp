@@ -3,10 +3,19 @@
 #include <QDebug>
 #include <QDir>
 #include <QFileInfo>
+#include <QInputDialog>
+#include <QLineEdit>
 #include <QSettings>
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QStringList>
+
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 // ---------------------------------------------------------------------------
 //  Base COMMUNE du groupe (serveur Oracle XE sur le PC de Rayen, via Tailscale)
@@ -17,8 +26,7 @@ const QString kDsn   = "firestation_equipe";   // DSN ODBC facultatif (meme nom 
 const QString kHote  = "100.84.12.30";         // adresse Tailscale du serveur
 const int     kPort  = 1521;
 const QString kSid   = "xe";
-const QString kUser  = "firestation";
-const QString kPass  = "fire123";
+const QString kDefaultUser = "firestation";
 
 // Oracle clients from different homes cannot safely share DLL dependencies.
 // Make the folder registered for this DSN win over any other Oracle home in
@@ -56,6 +64,9 @@ void prioritizeDsnOracleHome()
     if (!driverInfo.exists() || driverInfo.absolutePath().isEmpty()) return;
 
     const QString oracleBin = QDir::toNativeSeparators(driverInfo.absolutePath());
+#ifdef Q_OS_WIN
+    SetDllDirectoryW(reinterpret_cast<LPCWSTR>(oracleBin.utf16()));
+#endif
     QStringList path = qEnvironmentVariable("PATH").split(QLatin1Char(';'), Qt::SkipEmptyParts);
     path.removeAll(oracleBin);
     path.prepend(oracleBin);
@@ -96,15 +107,33 @@ bool Connection::createconnect()
 {
     prioritizeDsnOracleHome();
 
-    if (!QSqlDatabase::isDriverAvailable("QODBC")) {
+    bool accepted = false;
+    const QString user = QInputDialog::getText(
+        nullptr, QStringLiteral("Oracle login"), QStringLiteral("Oracle username:"),
+        QLineEdit::Normal, kDefaultUser, &accepted).trimmed();
+    if (!accepted || user.isEmpty()) {
+        m_err = QStringLiteral("Oracle login was cancelled.");
+        return false;
+    }
+    const QString password = QInputDialog::getText(
+        nullptr, QStringLiteral("Oracle login"), QStringLiteral("Oracle password:"),
+        QLineEdit::Password, QString(), &accepted);
+    if (!accepted || password.isEmpty()) {
+        m_err = QStringLiteral("Oracle login was cancelled.");
+        return false;
+    }
+
+    // Ask for QODBC directly. QSqlDatabase::isDriverAvailable() enumerates
+    // every installed SQL plugin; on machines with several Oracle homes this
+    // can load Qt's optional QOCI plugin first and bind the wrong OCI DLL.
+    QSqlDatabase db = QSqlDatabase::addDatabase("QODBC");
+    if (!db.isValid() || !db.driver()) {
         m_err = "Le pilote Qt « QODBC » est introuvable (module Qt SQL / ODBC).";
         qDebug() << m_err;
         return false;
     }
-
-    QSqlDatabase db = QSqlDatabase::addDatabase("QODBC");
-    db.setUserName(kUser);
-    db.setPassword(kPass);
+    db.setUserName(user);
+    db.setPassword(password);
 
     QStringList echecs;
     // essaie une chaine de connexion ; retourne le message d'erreur (vide = connecte)
@@ -123,7 +152,7 @@ bool Connection::createconnect()
     auto motDePasseRefuse = [&](const QString &e) {
         if (!e.contains("ORA-01017") && !e.contains("ORA-28000")) return false;
         m_err = QString("Oracle refuse l'utilisateur « %1 » (mot de passe incorrect ou compte verrouillé).\n\n%2")
-                    .arg(kUser, e);
+                    .arg(user, e);
         return true;
     };
 
@@ -161,7 +190,7 @@ bool Connection::createconnect()
 
     m_err = QString("Impossible de joindre la base commune %1:%2 (SID %3, utilisateur %4).\n\n"
                     "Détails :\n- %5")
-                .arg(kHote).arg(kPort).arg(kSid, kUser, echecs.mid(0, 6).join("\n- "));
+                .arg(kHote).arg(kPort).arg(kSid, user, echecs.mid(0, 6).join("\n- "));
     qDebug() << "Erreur de connexion :" << m_err;
     return false;
 }
