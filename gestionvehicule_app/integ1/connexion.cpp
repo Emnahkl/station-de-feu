@@ -154,7 +154,14 @@ QStringList oracleDrivers(const QString &preferredDriver)
     QStringList drivers;
     if (!preferredDriver.trimmed().isEmpty())
         drivers << preferredDriver.trimmed();
-    drivers << QStringLiteral("Oracle in XE")
+    // D'abord les pilotes Oracle reellement installes (Windows en francais : « Oracle dans OraDB21Home1 »)
+    QSettings registre(QStringLiteral("HKEY_LOCAL_MACHINE\\SOFTWARE\\ODBC\\ODBCINST.INI\\ODBC Drivers"),
+                       QSettings::NativeFormat);
+    for (const QString &installe : registre.childKeys())
+        if (installe.startsWith(QStringLiteral("Oracle"), Qt::CaseInsensitive))
+            drivers << installe;
+    drivers << QStringLiteral("Oracle dans OraDB21Home1")
+            << QStringLiteral("Oracle in XE")
             << QStringLiteral("Oracle in OraDB26Home1")
             << QStringLiteral("Oracle in OraDB21Home1")
             << QStringLiteral("Oracle in OraDB19Home1")
@@ -170,20 +177,23 @@ bool isOracleCredentialError(const QString &message)
         || message.contains(QStringLiteral("ORA-28000"), Qt::CaseInsensitive);
 }
 
-bool openFirestationOracle(QSqlDatabase &db, const QString &username,
+bool openFirestationOracle(QSqlDatabase &db, const QString &username, const QString &password,
                            const QString &driver, const QString &sid, QString *error)
 {
-    db.setUserName(username.trimmed());
-    QStringList attempts = {QStringLiteral("DSN=firestation_equipe;")};
+    // Identifiants uniquement dans la chaine ODBC (sinon QODBC les ajoute une 2e fois -> ORA-01017)
+    const QString identifiants = QStringLiteral("UID=%1;PWD=%2;").arg(username.trimmed(), password);
+    db.setUserName(QString());
+    db.setPassword(QString());
+    QStringList attempts = {QStringLiteral("DSN=firestation_equipe;") + identifiants};
     const QStringList hosts = {QStringLiteral("100.84.12.30"), QStringLiteral("127.0.0.1")};
     const QString port = QStringLiteral("1521");
     const QString oracleSid = sid.trimmed().isEmpty() ? QStringLiteral("XE") : sid.trimmed();
     for (const QString &oracleDriver : oracleDrivers(driver)) {
         for (const QString &host : hosts) {
             attempts << QStringLiteral("DRIVER={%1};DBQ=%2:%3/%4;")
-                            .arg(oracleDriver, host, port, oracleSid.toUpper());
+                            .arg(oracleDriver, host, port, oracleSid.toUpper()) + identifiants;
             attempts << QStringLiteral("DRIVER={%1};DBQ=(DESCRIPTION=(CONNECT_TIMEOUT=8)(ADDRESS=(PROTOCOL=TCP)(HOST=%2)(PORT=%3))(CONNECT_DATA=(SID=%4)));")
-                            .arg(oracleDriver, host, port, oracleSid);
+                            .arg(oracleDriver, host, port, oracleSid) + identifiants;
         }
     }
 
@@ -191,17 +201,41 @@ bool openFirestationOracle(QSqlDatabase &db, const QString &username,
     for (const QString &target : attempts) {
         db.close();
         db.setDatabaseName(target);
-        if (db.open())
+        if (db.open()) {
+            QString sansSecret = target;
+            sansSecret.remove(identifiants);
+            db.setDatabaseName(sansSecret); // ne garde pas le mot de passe en memoire
             return true;
-        const QString message = db.lastError().text().trimmed();
+        }
+        QString message = db.lastError().text().trimmed();
+        const QString cible = target.contains(QStringLiteral("127.0.0.1")) ? QStringLiteral("Oracle local 127.0.0.1")
+                            : target.contains(QStringLiteral("100.84.12.30")) ? QStringLiteral("serveur équipe 100.84.12.30")
+                            : QStringLiteral("DSN firestation_equipe");
+        if (!message.isEmpty())
+            message = QStringLiteral("[%1] %2").arg(cible, message);
         if (!message.isEmpty())
             failures << message;
         if (isOracleCredentialError(message)) {
-            if (error) *error = message;
+            QStringList utiles;
+            for (const QString &f : failures)
+                if (!f.contains(QStringLiteral("IM002")))
+                    utiles << f;
+            utiles.removeDuplicates();
+            if (error) *error = utiles.mid(0, 5).join(QStringLiteral("\n"));
             return false;
         }
     }
-    if (error) *error = failures.mid(0, 5).join(QStringLiteral("\n"));
+    // Les erreurs IM002 (pilote absent) masquent la vraie cause : on montre d'abord les autres
+    QStringList utiles;
+    for (const QString &f : failures)
+        if (!f.contains(QStringLiteral("IM002")))
+            utiles << f;
+    utiles.removeDuplicates();
+    if (utiles.isEmpty())
+        utiles << failures.mid(0, 1)
+               << QStringLiteral("Aucun pilote ODBC Oracle trouvé. Pilotes essayés : %1")
+                      .arg(oracleDrivers(driver).join(QStringLiteral(", ")));
+    if (error) *error = utiles.mid(0, 5).join(QStringLiteral("\n"));
     return false;
 }
 
@@ -300,7 +334,7 @@ bool Connexion::ouvrir(QWidget *parent, bool oracleOnly)
 
     if (oracle) {
         QString connectionError;
-        if (!openFirestationOracle(db, username->text(), driver->text(), service->text(), &connectionError)) {
+        if (!openFirestationOracle(db, username->text(), password->text(), driver->text(), service->text(), &connectionError)) {
             QMessageBox::critical(parent, "Connexion impossible", connectionError);
             db.close();
             return false;

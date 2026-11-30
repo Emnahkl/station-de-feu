@@ -1,4 +1,6 @@
 #include "mainwindow.h"
+#include "modules/campaign/campagneswindow.h"
+#include "modules/campaign/menulateral.h"
 #include "ui_mainwindow.h"
 #include "integ1/vehicule.h"
 #include "modules/employee/employe.h"
@@ -356,9 +358,13 @@ MainWindow::MainWindow(QWidget *parent)
     employeesButton->setCheckable(true);
     equipmentButton = new QPushButton(QStringLiteral("🧯   Équipements"), ui->sidebar);
     equipmentButton->setCheckable(true);
+    campaignButton = new QPushButton(QStringLiteral("📣   Campagnes"), ui->sidebar);
+    campaignButton->setCheckable(true);
+    campaignButton->setToolTip(QStringLiteral("Campagnes de sensibilisation"));
     ui->sidebarLayout->insertWidget(5, employeesButton);
     ui->sidebarLayout->insertWidget(6, equipmentButton);
-    const QList<QPushButton *> navigation = {ui->dashboardButton, ui->vehiclesButton, employeesButton, equipmentButton};
+    ui->sidebarLayout->insertWidget(7, campaignButton);
+    const QList<QPushButton *> navigation = {ui->dashboardButton, ui->vehiclesButton, employeesButton, equipmentButton, campaignButton};
     for (int i = 0; i < navigation.size(); ++i)
         connect(navigation[i], &QPushButton::clicked, this, [this, i]() { selectPage(i); });
     connect(ui->dashboardVehiclesButton, &QPushButton::clicked, ui->vehiclesButton, &QPushButton::click);
@@ -397,9 +403,10 @@ void MainWindow::selectPage(int index)
 {
     if (index == 2) { openEmployeeModule(); return; }
     if (index == 3) { openEquipmentModule(); return; }
+    if (index == 4) { openCampaignModule(); return; }
     ui->stackedWidget->setCurrentIndex(index);
     ui->topbar->setVisible(true);
-    const QList<QPushButton *> navigation = {ui->dashboardButton, ui->vehiclesButton, employeesButton, equipmentButton};
+    const QList<QPushButton *> navigation = {ui->dashboardButton, ui->vehiclesButton, employeesButton, equipmentButton, campaignButton};
     for (int i = 0; i < navigation.size(); ++i)
         if (navigation[i]) navigation[i]->setChecked(i == index);
 }
@@ -437,6 +444,7 @@ void MainWindow::openEmployeeModule()
     ui->dashboardButton->setChecked(false);
     ui->vehiclesButton->setChecked(false);
     equipmentButton->setChecked(false);
+    campaignButton->setChecked(false);
 }
 
 void MainWindow::openEquipmentModule()
@@ -481,6 +489,43 @@ void MainWindow::openEquipmentModule()
     ui->dashboardButton->setChecked(false);
     ui->vehiclesButton->setChecked(false);
     employeesButton->setChecked(false);
+    campaignButton->setChecked(false);
+}
+
+void MainWindow::openCampaignModule()
+{
+    if (!campaignPage) {
+        // Tables utilisees par le module dans la base de l'equipe
+        const QStringList tables = {QStringLiteral("SENSIBILISATION"), QStringLiteral("ANIMER"),
+                                    QStringLiteral("EMPLOYE"), QStringLiteral("ZONE_COUVERTURE"),
+                                    QStringLiteral("INTERVENTION")};
+        for (const QString &table : tables) {
+            QSqlQuery check;
+            check.prepare(QStringLiteral("SELECT COUNT(*) FROM USER_TABLES WHERE TABLE_NAME=:t"));
+            check.bindValue(QStringLiteral(":t"), table);
+            if (!check.exec() || !check.next() || check.value(0).toInt() == 0) {
+                QMessageBox::critical(this, QStringLiteral("Schéma Campagnes"),
+                    QStringLiteral("La table %1 manque dans la base de l’équipe. Applique "
+                                   "modules/campaign/sql/animer_equipe.sql au schéma Firestation, puis réessaie.")
+                        .arg(table));
+                selectPage(0);
+                return;
+            }
+        }
+        campaignPage = new CampagnesWindow(this);
+        campaignPage->setWindowFlags(Qt::Widget);
+        campaignPage->setMinimumSize(0, 0);
+        if (campaignPage->menu())
+            campaignPage->menu()->hide();   // la barre laterale commune remplace le menu du module
+        ui->stackedWidget->addWidget(campaignPage);
+    }
+    ui->stackedWidget->setCurrentWidget(campaignPage);
+    ui->topbar->setVisible(true);
+    campaignButton->setChecked(true);
+    ui->dashboardButton->setChecked(false);
+    ui->vehiclesButton->setChecked(false);
+    employeesButton->setChecked(false);
+    equipmentButton->setChecked(false);
 }
 
 void MainWindow::loadVehicles()

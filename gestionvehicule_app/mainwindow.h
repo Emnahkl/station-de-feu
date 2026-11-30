@@ -12,6 +12,7 @@ QT_END_NAMESPACE
 class QPushButton;
 class EmployeeMainWindow;
 class EquipementsWindow;
+class CampagnesWindow;
 
 class MainWindow : public QMainWindow
 {
@@ -23,6 +24,7 @@ public:
 private:
     void openEmployeeModule();
     void openEquipmentModule();
+    void openCampaignModule();
     void selectPage(int index);
     void loadVehicles();
     void refreshTable();
@@ -46,8 +48,10 @@ private:
     Ui::MainWindow *ui;
     QPushButton *employeesButton = nullptr;
     QPushButton *equipmentButton = nullptr;
+    QPushButton *campaignButton = nullptr;
     EmployeeMainWindow *employeePage = nullptr;
     EquipementsWindow *equipmentPage = nullptr;
+    CampagnesWindow *campaignPage = nullptr;
     QJsonArray vehicles;
     QString lastNotificationSignature;
 };

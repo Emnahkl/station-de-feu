@@ -1,6 +1,7 @@
 QT += widgets printsupport sql charts multimedia
 
 CONFIG += c++17
+INCLUDEPATH += modules/campaign
 TARGET = gestionvehicule
 
 SOURCES += \
@@ -12,7 +13,13 @@ SOURCES += \
     modules/employee/employee_mainwindow.cpp \
     modules/equipment/equipement.cpp \
     modules/equipment/equipementswindow.cpp \
-    modules/equipment/exports.cpp
+    modules/equipment/exports.cpp \
+    modules/campaign/campagne.cpp \
+    modules/campaign/campagneswindow.cpp \
+    modules/campaign/campagnemetiers.cpp \
+    modules/campaign/campagnedb.cpp \
+    modules/campaign/gifwriter.cpp \
+    modules/campaign/menulateral.cpp
 
 HEADERS += \
     mainwindow.h \
@@ -22,7 +29,13 @@ HEADERS += \
     modules/employee/employee_mainwindow.h \
     modules/equipment/equipement.h \
     modules/equipment/equipementswindow.h \
-    modules/equipment/exports.h
+    modules/equipment/exports.h \
+    modules/campaign/campagne.h \
+    modules/campaign/campagneswindow.h \
+    modules/campaign/campagnemetiers.h \
+    modules/campaign/campagnedb.h \
+    modules/campaign/gifwriter.h \
+    modules/campaign/menulateral.h
 
 FORMS += \
     mainwindow.ui \
