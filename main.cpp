@@ -1,7 +1,8 @@
 // Module « Gestion des campagnes de sensibilisation » - version finale autonome (Faouzene)
-// Meme code que dans l'integration finale du projet Fire Station (base Oracle SAFESTATION).
+// Meme code que dans l'integration finale du projet Fire Station.
+// Base : Oracle commune de l'equipe (firestation_equipe), voir campagnedb.h.
+#include "campagnedb.h"
 #include "campagneswindow.h"
-#include "connection.h"
 
 #include <QApplication>
 #include <QMessageBox>
@@ -11,10 +12,12 @@ int main(int argc, char *argv[])
     QApplication a(argc, argv);
     a.setApplicationName("campagnes_sensibilisation");
 
-    Connection &c = Connection::createInstance();
-    if (!c.createConnection()) {
-        QMessageBox::critical(nullptr, "Base de données non ouverte",
-                              "Connexion à la base SAFESTATION échouée.\n\n" + c.lastError());
+    CampagneDb::preparerClientOracle();   // avant toute connexion Oracle
+    QString erreur;
+    if (!CampagneDb::ouvrir(&erreur)) {
+        QMessageBox::critical(nullptr, "Base de l'équipe non ouverte",
+                              erreur + "\n\nVérifiez que Tailscale est connecté et que le serveur "
+                                       "Oracle de l'équipe est allumé.");
         return 1;
     }
 

@@ -1,4 +1,5 @@
 #include "campagnemetiers.h"
+#include "campagnedb.h"
 #include "gifwriter.h"
 
 #include <QLinearGradient>
@@ -29,10 +30,10 @@ double poidsRisque(const QString &risque)
 
 int compterInterventions(int idZone, const QDate &de, const QDate &a)
 {
-    QSqlQuery q;
-    q.prepare("SELECT COUNT(*) FROM INTERVENTIONS WHERE ID_ZONE = :z "
-              "AND DATE_INTERVENTION >= TO_DATE(:de,'YYYY-MM-DD') "
-              "AND DATE_INTERVENTION < TO_DATE(:a,'YYYY-MM-DD')");
+    QSqlQuery q(CampagneDb::db());
+    q.prepare("SELECT COUNT(*) FROM INTERVENTION WHERE ID_ZONE = :z "
+              "AND DATE_HEURE >= TO_DATE(:de,'YYYY-MM-DD') "
+              "AND DATE_HEURE < TO_DATE(:a,'YYYY-MM-DD')");
     q.bindValue(":z", idZone);
     q.bindValue(":de", iso(de));
     q.bindValue(":a", iso(a));
@@ -63,12 +64,12 @@ QList<CiblageZone> ciblageAutomatique(const QDate &reference)
     const QString debut = iso(reference.addMonths(-12));
     const QString fin = iso(reference.addDays(1));
 
-    QSqlQuery q;
+    QSqlQuery q(CampagneDb::db());
     q.prepare("SELECT z.ID_ZONE, z.NOM, NVL(z.NIVEAU_RISQUE, 'Faible'), "
-              " (SELECT COUNT(*) FROM INTERVENTIONS i WHERE i.ID_ZONE = z.ID_ZONE "
-              "   AND i.DATE_INTERVENTION >= TO_DATE(:d1,'YYYY-MM-DD') "
-              "   AND i.DATE_INTERVENTION < TO_DATE(:f1,'YYYY-MM-DD')), "
-              " (SELECT COUNT(*) FROM CAMPAGNES_SENSIBILISATION c WHERE c.id_zone = z.ID_ZONE "
+              " (SELECT COUNT(*) FROM INTERVENTION i WHERE i.ID_ZONE = z.ID_ZONE "
+              "   AND i.DATE_HEURE >= TO_DATE(:d1,'YYYY-MM-DD') "
+              "   AND i.DATE_HEURE < TO_DATE(:f1,'YYYY-MM-DD')), "
+              " (SELECT COUNT(*) FROM SENSIBILISATION c WHERE c.id_zone = z.ID_ZONE "
               "   AND c.date_campagne >= TO_DATE(:d2,'YYYY-MM-DD') "
               "   AND c.date_campagne < TO_DATE(:f2,'YYYY-MM-DD')) "
               "FROM ZONE_COUVERTURE z");
@@ -125,9 +126,9 @@ ImpactCampagne evaluerImpact(int idCampagne, int fenetreMois)
     if (fenetreMois <= 0)
         return r;
 
-    QSqlQuery q;
+    QSqlQuery q(CampagneDb::db());
     q.prepare("SELECT TO_CHAR(c.date_campagne,'YYYY-MM-DD'), c.id_zone, z.NOM "
-              "FROM CAMPAGNES_SENSIBILISATION c LEFT JOIN ZONE_COUVERTURE z ON z.ID_ZONE = c.id_zone "
+              "FROM SENSIBILISATION c LEFT JOIN ZONE_COUVERTURE z ON z.ID_ZONE = c.id_zone "
               "WHERE c.id_campagne = :id");
     q.bindValue(":id", idCampagne);
     if (!q.exec() || !q.next())
@@ -171,13 +172,13 @@ ImpactCampagne evaluerImpact(int idCampagne, int fenetreMois)
 InfosAffiche chargerInfos(int idCampagne)
 {
     InfosAffiche c;
-    QSqlQuery q;
+    QSqlQuery q(CampagneDb::db());
     q.prepare("SELECT c.titre, c.theme, TO_CHAR(c.date_campagne,'YYYY-MM-DD'), c.lieu, "
               "c.public_cible, z.NOM, "
               "(SELECT LISTAGG(e.nom || ' ' || e.prenom, ', ') WITHIN GROUP (ORDER BY e.nom) "
               "   FROM ANIMER a JOIN EMPLOYE e ON e.id_employe = a.id_employe "
               "  WHERE a.id_campagne = c.id_campagne) "
-              "FROM CAMPAGNES_SENSIBILISATION c LEFT JOIN ZONE_COUVERTURE z ON z.ID_ZONE = c.id_zone "
+              "FROM SENSIBILISATION c LEFT JOIN ZONE_COUVERTURE z ON z.ID_ZONE = c.id_zone "
               "WHERE c.id_campagne = :id");
     q.bindValue(":id", idCampagne);
     if (!q.exec() || !q.next())

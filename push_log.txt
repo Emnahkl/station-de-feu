@@ -1,0 +1,6 @@
+Mise a jour de la branche campagne-de-sensibilisation-finale 
+Initialized empty Git repository in C:/Users/direc/Downloads/campagne-de-sensibilisation-finale/.git/
+Recuperation de la branche existante... 
+From https://github.com/Emnahkl/station-de-feu
+ * branch            campagne-de-sensibilisation-finale -> FETCH_HEAD
+ * [new branch]      campagne-de-sensibilisation-finale -> origin/campagne-de-sensibilisation-finale

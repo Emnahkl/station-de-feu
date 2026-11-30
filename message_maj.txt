@@ -1,0 +1,15 @@
+Campagnes : connexion a la base de l'equipe (firestation_equipe)
+
+- Nouvelle connexion dediee campagnedb.cpp/.h : firestation@100.84.12.30:1521/xe
+  (mot de passe hors du code : campagne_db.ini local, exclu de Git)
+  (parametres modifiables via campagne_db.ini, une seule tentative automatique,
+  bouton « Reconnecter » et indicateur d'etat dans la page)
+- Tables adaptees au schema de l'equipe : SENSIBILISATION, INTERVENTION.DATE_HEURE,
+  ZONE_COUVERTURE.REGION_QUARTIER
+- Nouvelle table ANIMER dans la base de l'equipe (sql/animer_equipe.sql)
+- Client Oracle sans authentification Windows NTS (corrige ORA-12638)
+- Theme clair identique aux autres modules (fond blanc)
+- Suppression de connection.cpp/.h et des scripts SAFESTATION (plus utilises)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Nr4QfYsXanyeTJnuiTFpzp

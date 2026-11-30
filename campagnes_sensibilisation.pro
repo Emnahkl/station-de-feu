@@ -4,6 +4,6 @@ TARGET = campagnes_sensibilisation
 TEMPLATE = app
 
 SOURCES += main.cpp campagne.cpp campagneswindow.cpp campagnemetiers.cpp \
-           gifwriter.cpp connection.cpp menulateral.cpp
-HEADERS += campagne.h campagneswindow.h campagnemetiers.h gifwriter.h connection.h menulateral.h
+           gifwriter.cpp campagnedb.cpp menulateral.cpp
+HEADERS += campagne.h campagneswindow.h campagnemetiers.h gifwriter.h campagnedb.h menulateral.h
 RESOURCES += resources.qrc

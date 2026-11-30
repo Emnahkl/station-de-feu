@@ -1,5 +1,6 @@
 #include "campagneswindow.h"
 #include "campagnemetiers.h"
+#include "campagnedb.h"
 
 #include <QtCharts>
 #include <QtWidgets>
@@ -19,6 +20,15 @@ CampagnesWindow::CampagnesWindow(QWidget *parent)
 {
     construireInterface();
     recharger();
+    if (!CampagneDb::db().isOpen()) {
+        QTimer::singleShot(300, this, [this] {
+            QMessageBox::warning(this, "Base de l'équipe",
+                                 "Le module Campagnes n'a pas pu se connecter à la base de l'équipe "
+                                 "(" + CampagneDb::description() + ").\n\n"
+                                 "Vérifiez que Tailscale est connecté et que le serveur Oracle de l'équipe "
+                                 "est allumé, puis cliquez sur « Reconnecter ».");
+        });
+    }
 }
 
 void CampagnesWindow::recharger()
@@ -45,17 +55,83 @@ void CampagnesWindow::construireInterface()
     root->addWidget(m_menu);
 
     auto *contenu = new QWidget;
-    contenu->setStyleSheet("QGroupBox { font-weight: bold; }"
-                           "QPushButton#btnPrincipal { background:#c62828; color:white; border:none;"
-                           "  border-radius:5px; padding:7px 12px; font-weight:bold; }"
-                           "QPushButton#btnPrincipal:hover { background:#a31515; }"
-                           "QPushButton#btnPrincipal:disabled { background:#5d4037; color:#bcaaa4; }");
+    // Theme clair, identique aux autres modules (Zones, Equipements, Employes)
+    contenu->setObjectName("campagnesContenu");
+    contenu->setAttribute(Qt::WA_StyledBackground, true);
+    contenu->setStyleSheet(
+        "#campagnesContenu { background:#f3f4f7; }"
+        "#campagnesContenu QWidget { color:#253247; font-family:'Segoe UI', Arial, sans-serif; }"
+        "#campagnesContenu QLabel { background:transparent; }"
+        "QTabWidget::pane { background:white; border:1px solid #e0e1e6; border-radius:6px; top:-1px; }"
+        "QTabWidget > QWidget > QWidget { background:white; }"
+        "QTabBar::tab { background:#e9eaef; color:#455a64; border:1px solid #e0e1e6; border-bottom:none;"
+        "  padding:7px 16px; margin-right:2px; border-top-left-radius:6px; border-top-right-radius:6px; }"
+        "QTabBar::tab:selected { background:white; color:#c62828; font-weight:bold; }"
+        "QTabBar::tab:hover:!selected { background:#fbf1f1; }"
+        "QGroupBox { background:white; border:1px solid #e6e7ec; border-radius:8px; margin-top:14px;"
+        "  padding:12px 8px 8px 8px; font-weight:bold; }"
+        "QGroupBox::title { subcontrol-origin:margin; left:10px; padding:0 4px; color:#c62828; }"
+        "QLineEdit, QComboBox, QSpinBox, QDateEdit { background:white; border:1px solid #cfd1d8;"
+        "  border-radius:4px; padding:4px 6px; min-height:20px; selection-background-color:#fde4e4;"
+        "  selection-color:#b71c1c; }"
+        "QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDateEdit:focus { border:1px solid #d32f2f; }"
+        "QComboBox QAbstractItemView { background:white; color:#253247; selection-background-color:#fde4e4;"
+        "  selection-color:#b71c1c; border:1px solid #cfd1d8; }"
+        "QListWidget { background:white; border:1px solid #cfd1d8; border-radius:4px; }"
+        "QListWidget::indicator, QCheckBox::indicator { width:14px; height:14px; border:1px solid #9aa0aa;"
+        "  border-radius:3px; background:white; }"
+        "QListWidget::indicator:checked, QCheckBox::indicator:checked { background:#d32f2f; border-color:#b71c1c;"
+        "  image:none; }"
+        "QListWidget::item { padding:2px; color:#253247; }"
+        "QListWidget::item:selected { background:#fde4e4; color:#b71c1c; }"
+        "QTableView, QTableWidget { background:white; alternate-background-color:#fafafb; gridline-color:#eceef2;"
+        "  border:1px solid #e0e1e6; border-radius:4px; selection-background-color:#fde4e4; selection-color:#b71c1c; }"
+        "QHeaderView::section { background:#f1f4f8; color:#444; padding:6px; border:none;"
+        "  border-bottom:1px solid #e0e0e0; font-weight:bold; }"
+        "QHeaderView { background:#f1f4f8; border:none; }"
+        "QTableCornerButton::section { background:#f1f4f8; border:none; }"
+        "QPushButton { background:white; border:1px solid #cfd1d8; border-radius:5px; padding:6px 12px; }"
+        "QPushButton:hover { background:#f3f4f7; }"
+        "QPushButton:disabled { color:#a0a4ad; background:#f5f5f7; }"
+        "QPushButton#btnPrincipal { background:#d32f2f; color:white; border:none;"
+        "  border-radius:5px; padding:7px 12px; font-weight:bold; }"
+        "QPushButton#btnPrincipal:hover { background:#b71c1c; }"
+        "QPushButton#btnPrincipal:disabled { background:#e8a5a5; color:white; }"
+        "QChartView { background:white; border:1px solid #e0e1e6; border-radius:6px; }"
+        "QScrollBar:vertical { background:#f3f4f7; width:10px; } QScrollBar::handle:vertical { background:#cfd1d8; border-radius:5px; }");
     auto *contenuLay = new QVBoxLayout(contenu);
     contenuLay->setContentsMargins(18, 12, 18, 18);
 
     auto *titrePage = new QLabel("Gestion des campagnes de sensibilisation");
-    titrePage->setStyleSheet("font-size: 22px; font-weight: bold; color: #e53935;");
-    contenuLay->addWidget(titrePage);
+    titrePage->setStyleSheet("font-size: 22px; font-weight: bold; color: #c62828;");
+    // Etat de la connexion a la base de l'equipe (firestation_equipe)
+    auto *enTete = new QHBoxLayout;
+    enTete->addWidget(titrePage);
+    enTete->addStretch();
+    auto *etatBase = new QLabel;
+    auto *btnReconnecter = new QPushButton("Reconnecter");
+    btnReconnecter->setToolTip("Réessayer la connexion à la base de l'équipe");
+    enTete->addWidget(etatBase);
+    enTete->addWidget(btnReconnecter);
+    contenuLay->addLayout(enTete);
+
+    auto majEtat = [etatBase, btnReconnecter](bool ok) {
+        etatBase->setText(QString("%1 Base équipe : %2").arg(ok ? "●" : "●", CampagneDb::description()));
+        etatBase->setStyleSheet(QString("font-weight:bold; color:%1;").arg(ok ? "#2e7d32" : "#c62828"));
+        btnReconnecter->setVisible(!ok);
+    };
+    majEtat(CampagneDb::db().isOpen());
+    connect(btnReconnecter, &QPushButton::clicked, this, [this, majEtat] {
+        QString erreur;
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        const bool ok = CampagneDb::ouvrir(&erreur);
+        QApplication::restoreOverrideCursor();
+        majEtat(ok);
+        if (ok)
+            recharger();
+        else
+            QMessageBox::warning(this, "Base de l'équipe", erreur);
+    });
 
     tabs = new QTabWidget;
     contenuLay->addWidget(tabs, 1);
@@ -540,8 +616,9 @@ void CampagnesWindow::chargerCampagnesCombos()
     const int idAffiche = afficheCombo->currentData().toInt();
 
     QList<QPair<int, QString>> campagnes;
-    QSqlQuery q("SELECT id_campagne, titre, TO_CHAR(date_campagne,'DD/MM/YYYY') "
-                "FROM CAMPAGNES_SENSIBILISATION ORDER BY date_campagne DESC, id_campagne DESC");
+    QSqlQuery q(CampagneDb::db());
+    q.exec("SELECT id_campagne, titre, TO_CHAR(date_campagne,'DD/MM/YYYY') "
+           "FROM SENSIBILISATION ORDER BY date_campagne DESC, id_campagne DESC");
     while (q.next())
         campagnes.append(qMakePair(q.value(0).toInt(), QString("n° %1 - %2 (%3)")
                                                           .arg(q.value(0).toInt())
@@ -571,13 +648,13 @@ QWidget *CampagnesWindow::construireOngletCiblage()
         "12 derniers mois, du niveau de risque de la zone et des campagnes déjà réalisées.\n"
         "Score = interventions × poids du risque (Faible 1 · Moyen 1,5 · Élevé 2) ÷ (1 + campagnes sur 12 mois)");
     explication->setWordWrap(true);
-    explication->setStyleSheet("color:#90a4ae;");
+    explication->setStyleSheet("color:#607d8b;");
 
     auto *haut = new QHBoxLayout;
     auto *btnLancer = new QPushButton("Lancer le ciblage");
     btnLancer->setObjectName("btnPrincipal");
     zonePrioritaireLabel = new QLabel("Cliquez sur « Lancer le ciblage ».");
-    zonePrioritaireLabel->setStyleSheet("font-weight:bold; font-size:15px; color:#e53935;");
+    zonePrioritaireLabel->setStyleSheet("font-weight:bold; font-size:15px; color:#c62828;");
     haut->addWidget(btnLancer);
     haut->addSpacing(15);
     haut->addWidget(zonePrioritaireLabel, 1);
@@ -672,7 +749,7 @@ QWidget *CampagnesWindow::construireOngletImpact()
         "Compare le nombre d'interventions dans la zone de la campagne pendant les N mois qui précèdent "
         "et les N mois qui suivent la date de la campagne.");
     explication->setWordWrap(true);
-    explication->setStyleSheet("color:#90a4ae;");
+    explication->setStyleSheet("color:#607d8b;");
 
     auto *haut = new QHBoxLayout;
     impactCombo = new QComboBox;
@@ -800,7 +877,7 @@ QWidget *CampagnesWindow::construireOngletAffiche()
                             "et le numéro d'urgence clignote. Il tourne en boucle (idéal pour les "
                             "réseaux sociaux et les écrans d'accueil).");
     aide->setWordWrap(true);
-    aide->setStyleSheet("color:#90a4ae;");
+    aide->setStyleSheet("color:#607d8b;");
 
     form->addWidget(new QLabel("Campagne :"));
     form->addWidget(afficheCombo);
@@ -821,7 +898,7 @@ QWidget *CampagnesWindow::construireOngletAffiche()
     apercuLabel->setAlignment(Qt::AlignCenter);
     apercuLabel->setMinimumSize(360, 480);
     apercuLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    apercuLabel->setStyleSheet("background:#1e1e1e; color:#90a4ae; border:1px solid #444; border-radius:6px;");
+    apercuLabel->setStyleSheet("background:#f3f4f7; color:#607d8b; border:1px dashed #cfd1d8; border-radius:6px;");
 
     lay->addWidget(gauche);
     lay->addWidget(apercuLabel, 1);

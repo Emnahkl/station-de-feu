@@ -1,0 +1,8 @@
+; Copier ce fichier en campagne_db.ini (meme dossier) et completer le mot de passe.
+; campagne_db.ini est exclu de Git : le mot de passe ne part jamais sur GitHub.
+[equipe]
+hote=100.84.12.30
+port=1521
+sid=xe
+utilisateur=firestation
+mot_de_passe=

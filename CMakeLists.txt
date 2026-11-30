@@ -15,7 +15,7 @@ qt_add_executable(campagnes_sensibilisation
     campagneswindow.cpp campagneswindow.h
     campagnemetiers.cpp campagnemetiers.h
     gifwriter.cpp gifwriter.h
-    connection.cpp connection.h
+    campagnedb.cpp campagnedb.h
     menulateral.cpp menulateral.h
     resources.qrc
 )

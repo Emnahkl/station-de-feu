@@ -1,5 +1,6 @@
 #include "campagne.h"
 
+#include "campagnedb.h"
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -34,7 +35,7 @@ QString Campagne::selectColonnes()
            "   FROM ANIMER a JOIN EMPLOYE e ON e.id_employe = a.id_employe "
            "  WHERE a.id_campagne = c.id_campagne) AS \"Animateurs\", "
            "c.id_zone AS \"ID_ZONE\" "
-           "FROM CAMPAGNES_SENSIBILISATION c "
+           "FROM SENSIBILISATION c "
            "LEFT JOIN ZONE_COUVERTURE z ON z.ID_ZONE = c.id_zone ";
 }
 
@@ -42,10 +43,10 @@ QString Campagne::selectColonnes()
 
 bool Campagne::ajouter()
 {
-    QSqlDatabase db = QSqlDatabase::database();
+    QSqlDatabase db = CampagneDb::db();
     db.transaction();
 
-    QSqlQuery seq;
+    QSqlQuery seq(CampagneDb::db());
     if (!seq.exec("SELECT seq_campagne.NEXTVAL FROM DUAL") || !seq.next()) {
         s_erreur = seq.lastError().text();
         db.rollback();
@@ -53,8 +54,8 @@ bool Campagne::ajouter()
     }
     m_id = seq.value(0).toInt();
 
-    QSqlQuery q;
-    q.prepare("INSERT INTO CAMPAGNES_SENSIBILISATION "
+    QSqlQuery q(CampagneDb::db());
+    q.prepare("INSERT INTO SENSIBILISATION "
               "(id_campagne, titre, theme, date_campagne, lieu, public_cible, nb_participants, id_zone) "
               "VALUES (:id, :titre, :theme, TO_DATE(:d,'YYYY-MM-DD'), :lieu, :pc, :nb, :zone)");
     q.bindValue(":id", m_id);
@@ -79,11 +80,11 @@ bool Campagne::ajouter()
 
 bool Campagne::modifier()
 {
-    QSqlDatabase db = QSqlDatabase::database();
+    QSqlDatabase db = CampagneDb::db();
     db.transaction();
 
-    QSqlQuery q;
-    q.prepare("UPDATE CAMPAGNES_SENSIBILISATION SET titre = :titre, theme = :theme, "
+    QSqlQuery q(CampagneDb::db());
+    q.prepare("UPDATE SENSIBILISATION SET titre = :titre, theme = :theme, "
               "date_campagne = TO_DATE(:d,'YYYY-MM-DD'), lieu = :lieu, public_cible = :pc, "
               "nb_participants = :nb, id_zone = :zone WHERE id_campagne = :id");
     q.bindValue(":titre", m_titre);
@@ -109,7 +110,7 @@ bool Campagne::modifier()
 // Remplace les animateurs de la campagne (table d'association ANIMER)
 bool Campagne::enregistrerAnimateurs()
 {
-    QSqlQuery del;
+    QSqlQuery del(CampagneDb::db());
     del.prepare("DELETE FROM ANIMER WHERE id_campagne = :id");
     del.bindValue(":id", m_id);
     if (!del.exec()) {
@@ -117,7 +118,7 @@ bool Campagne::enregistrerAnimateurs()
         return false;
     }
     for (int idEmp : m_animateurs) {
-        QSqlQuery ins;
+        QSqlQuery ins(CampagneDb::db());
         ins.prepare("INSERT INTO ANIMER (id_employe, id_campagne) VALUES (:e, :c)");
         ins.bindValue(":e", idEmp);
         ins.bindValue(":c", m_id);
@@ -131,14 +132,14 @@ bool Campagne::enregistrerAnimateurs()
 
 bool Campagne::supprimer(int id)
 {
-    QSqlDatabase db = QSqlDatabase::database();
+    QSqlDatabase db = CampagneDb::db();
     db.transaction();
 
-    QSqlQuery del;
+    QSqlQuery del(CampagneDb::db());
     del.prepare("DELETE FROM ANIMER WHERE id_campagne = :id");
     del.bindValue(":id", id);
-    QSqlQuery q;
-    q.prepare("DELETE FROM CAMPAGNES_SENSIBILISATION WHERE id_campagne = :id");
+    QSqlQuery q(CampagneDb::db());
+    q.prepare("DELETE FROM SENSIBILISATION WHERE id_campagne = :id");
     q.bindValue(":id", id);
 
     if (!del.exec() || !q.exec() || q.numRowsAffected() <= 0) {
@@ -152,14 +153,14 @@ bool Campagne::supprimer(int id)
 QSqlQueryModel *Campagne::afficher(const QString &orderBy)
 {
     auto *model = new QSqlQueryModel();
-    model->setQuery(selectColonnes() + "ORDER BY " + orderBy);
+    model->setQuery(selectColonnes() + "ORDER BY " + orderBy, CampagneDb::db());
     return model;
 }
 
 bool Campagne::existe(int id)
 {
-    QSqlQuery q;
-    q.prepare("SELECT COUNT(*) FROM CAMPAGNES_SENSIBILISATION WHERE id_campagne = :id");
+    QSqlQuery q(CampagneDb::db());
+    q.prepare("SELECT COUNT(*) FROM SENSIBILISATION WHERE id_campagne = :id");
     q.bindValue(":id", id);
     return q.exec() && q.next() && q.value(0).toInt() > 0;
 }
@@ -185,7 +186,7 @@ QSqlQueryModel *Campagne::rechercher(const QString &critere, const QString &vale
     else
         condition = "UPPER(c.titre) LIKE :v";
 
-    QSqlQuery q;
+    QSqlQuery q(CampagneDb::db());
     q.prepare(selectColonnes() + "WHERE " + condition + " ORDER BY " + orderBy);
     q.bindValue(":v", "%" + valeur.trimmed().toUpper() + "%");
     q.exec();
@@ -208,8 +209,9 @@ QMap<QString, int> Campagne::statistiques(const QString &critere)
         col = "c.theme";
 
     QMap<QString, int> resultat;
-    QSqlQuery q("SELECT " + col + ", COUNT(*) FROM CAMPAGNES_SENSIBILISATION c "
-                "LEFT JOIN ZONE_COUVERTURE z ON z.ID_ZONE = c.id_zone GROUP BY " + col);
+    QSqlQuery q(CampagneDb::db());
+    q.exec("SELECT " + col + ", COUNT(*) FROM SENSIBILISATION c "
+           "LEFT JOIN ZONE_COUVERTURE z ON z.ID_ZONE = c.id_zone GROUP BY " + col);
     while (q.next())
         resultat.insert(q.value(0).toString(), q.value(1).toInt());
     return resultat;
@@ -220,8 +222,9 @@ QMap<QString, int> Campagne::statistiques(const QString &critere)
 QList<QPair<int, QString>> Campagne::listeEmployes()
 {
     QList<QPair<int, QString>> liste;
-    QSqlQuery q("SELECT id_employe, nom || ' ' || prenom || NVL2(grade, ' (' || grade || ')', '') "
-                "FROM EMPLOYE ORDER BY nom, prenom");
+    QSqlQuery q(CampagneDb::db());
+    q.exec("SELECT id_employe, nom || ' ' || prenom || NVL2(grade, ' (' || grade || ')', '') "
+           "FROM EMPLOYE ORDER BY nom, prenom");
     while (q.next())
         liste.append(qMakePair(q.value(0).toInt(), q.value(1).toString()));
     return liste;
@@ -230,9 +233,10 @@ QList<QPair<int, QString>> Campagne::listeEmployes()
 QList<QPair<int, QString>> Campagne::listeZones()
 {
     QList<QPair<int, QString>> liste;
-    QSqlQuery q("SELECT ID_ZONE, NOM || NVL2(REGION, ' - ' || REGION, '') "
-                "|| NVL2(NIVEAU_RISQUE, ' (risque ' || NIVEAU_RISQUE || ')', '') "
-                "FROM ZONE_COUVERTURE ORDER BY NOM");
+    QSqlQuery q(CampagneDb::db());
+    q.exec("SELECT ID_ZONE, NOM || NVL2(REGION_QUARTIER, ' - ' || REGION_QUARTIER, '') "
+           "|| NVL2(NIVEAU_RISQUE, ' (risque ' || NIVEAU_RISQUE || ')', '') "
+           "FROM ZONE_COUVERTURE ORDER BY NOM");
     while (q.next())
         liste.append(qMakePair(q.value(0).toInt(), q.value(1).toString()));
     return liste;
@@ -241,7 +245,7 @@ QList<QPair<int, QString>> Campagne::listeZones()
 QList<int> Campagne::animateursDe(int idCampagne)
 {
     QList<int> ids;
-    QSqlQuery q;
+    QSqlQuery q(CampagneDb::db());
     q.prepare("SELECT id_employe FROM ANIMER WHERE id_campagne = :id");
     q.bindValue(":id", idCampagne);
     if (q.exec())

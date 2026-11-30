@@ -3,7 +3,7 @@
 
 // Module « Gestion des campagnes de sensibilisation » (Faouzene)
 // Conforme au MCD/MLD de l'equipe (base commune SAFESTATION) :
-//   CAMPAGNES_SENSIBILISATION (id_campagne, titre, theme, date_campagne, lieu,
+//   SENSIBILISATION (base de l'equipe) (id_campagne, titre, theme, date_campagne, lieu,
 //                              public_cible, nb_participants, #id_zone)
 //   ANIMER (#id_employe, #id_campagne)   -> une campagne est animee par 1..N employes
 

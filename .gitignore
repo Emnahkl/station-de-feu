@@ -1,3 +1,4 @@
 **/build/
 **/.qtcreator/
 *.user
+campagne_db.ini
