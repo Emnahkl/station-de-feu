@@ -4,10 +4,16 @@ Gestion Interventions pour Windows 64 bits
 2. Installer le client Oracle et son pilote ODBC 64 bits si nécessaire.
    Le pilote doit être enregistré sous le nom « Oracle in XE ».
 3. Vérifier que le PC peut joindre le serveur Oracle 100.84.12.30:1521 (service XE).
-4. Double-cliquer sur « Ouvrir Gestion Interventions.cmd » et saisir le mot de passe.
-   Le compte par défaut est FIRESTATION. Le mot de passe se transmet séparément.
 
-Pour recompiler, ouvrir Sources/GestionInterventions.pro dans Qt Creator avec un kit Qt 64 bits.
+LANCER DIRECTEMENT DEPUIS QT CREATOR
+- Ouvrir Sources/GestionInterventions.pro dans Qt Creator.
+- Choisir un kit Qt 6 64 bits avec un compilateur 64 bits.
+- Cliquer sur Run. Le programme trouve automatiquement le fichier
+  Application/oracle-net/sqlnet.ora, sans lancer le fichier .cmd.
+- Saisir le mot de passe Oracle quand la fenêtre de connexion apparaît.
+
+Il est aussi possible de double-cliquer sur « Ouvrir Gestion Interventions.cmd ».
+Le compte par défaut est FIRESTATION. Le mot de passe se transmet séparément.
 FIRE_DB_SERVER et FIRE_DB_USER permettent de modifier le serveur et le compte.
 La migration de STATUT et HEURE a déjà été appliquée à firestation_equipe.
 Sources/sql/migration_intervention.sql est fourni pour référence.
