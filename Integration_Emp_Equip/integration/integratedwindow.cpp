@@ -8,10 +8,47 @@
 #include <QEvent>
 #include <QFrame>
 #include <QLabel>
+#include <QCoreApplication>
+#include <QDir>
+#include <QFileInfo>
+#include <QMessageBox>
+#include <QProcess>
 #include <QPushButton>
 #include <QHBoxLayout>
 #include <QStackedWidget>
 #include <QVBoxLayout>
+
+namespace {
+QString standaloneInterventionsExecutable()
+{
+    QDir searchDir(QCoreApplication::applicationDirPath());
+    for (int i = 0; i < 10; ++i) {
+        const QString candidate = searchDir.filePath(
+            QStringLiteral("emna/Application/GestionInterventions.exe"));
+        const QFileInfo candidateInfo(candidate);
+        if (candidateInfo.isFile())
+            return candidateInfo.absoluteFilePath();
+        if (!searchDir.cdUp())
+            break;
+    }
+    return {};
+}
+
+void launchStandaloneInterventions()
+{
+    const QString executable = standaloneInterventionsExecutable();
+    if (executable.isEmpty()) {
+        QMessageBox::warning(nullptr, QObject::tr("Gestion des interventions"),
+                             QObject::tr("L'application autonome Gestion Interventions est introuvable."));
+        return;
+    }
+
+    if (!QProcess::startDetached(executable, {}, QFileInfo(executable).absolutePath())) {
+        QMessageBox::warning(nullptr, QObject::tr("Gestion des interventions"),
+                             QObject::tr("Impossible de lancer l'application autonome."));
+    }
+}
+}
 
 IntegratedWindow::IntegratedWindow(QWidget *parent)
     : QMainWindow(parent), pages(new QStackedWidget(this))
@@ -44,7 +81,8 @@ IntegratedWindow::IntegratedWindow(QWidget *parent)
         QStringLiteral("⌖   Carte"),
         QStringLiteral("◉   Campagnes"),
         QStringLiteral("♟   Volontaires"),
-        QStringLiteral("⚙   Paramètres")
+        QStringLiteral("⚙   Paramètres"),
+        QStringLiteral("Ouvrir Gestion Interventions")
     };
     for (int i = 0; i < labels.size(); ++i) {
         auto *button = new QPushButton(labels.at(i), sidebar);
@@ -96,7 +134,8 @@ IntegratedWindow::IntegratedWindow(QWidget *parent)
     }
 
     for (int i = 0; i < menuButtons.size(); ++i)
-        menuButtons.at(i)->setEnabled((i == 1 && canOpenInterventions)
+        menuButtons.at(i)->setEnabled((i == 10 && canOpenInterventions)
+                                      || (i == 1 && canOpenInterventions)
                                       || (i == 2 && canOpenEmployees)
                                       || (i == 4 && canOpenEquipment));
 
@@ -122,6 +161,11 @@ void IntegratedWindow::openMenuEntry(int index)
 {
     if (index < 0 || index >= menuButtons.size() || !menuButtons.at(index)->isEnabled())
         return;
+
+    if (index == 10) {
+        launchStandaloneInterventions();
+        return;
+    }
 
     if (index == 2) {
         pages->setCurrentWidget(employes);

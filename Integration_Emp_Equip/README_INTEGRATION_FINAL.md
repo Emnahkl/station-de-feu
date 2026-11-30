@@ -6,6 +6,8 @@ Cette application réunit les modules **Interventions**, **Employés** et **Équ
 
 Dans Qt Creator, ouvrir `integration_emp_equip.pro`, choisir un kit Qt 6 64 bits qui fournit Widgets, SQL, Charts, Multimedia et PrintSupport, puis cliquer sur **Run**. Le fichier `.cmd` n'est pas nécessaire.
 
+Le menu **Ouvrir Gestion Interventions** lance aussi le programme autonome fourni dans `../emna/Application`.
+
 Au lancement, l'application prépare elle-même sa configuration Oracle Net locale et demande le mot de passe Oracle si `DB_PASSWORD` n'est pas définie. Le serveur et l'utilisateur peuvent être remplacés avec `FIRE_DB_HOST` et `FIRE_DB_USER`. Il faut installer le pilote Oracle ODBC 64 bits et rendre le serveur accessible depuis le PC.
 
 ## Base de données
