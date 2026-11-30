@@ -40,6 +40,7 @@ bool ensureEquipmentFields(QString &error)
     }
 
     const QList<QPair<QString, QString>> fields = {
+        {QStringLiteral("DATE_PEREMPTION"), QStringLiteral("DATE")},
         {QStringLiteral("DATE_ACQUISITION"), QStringLiteral("DATE")},
         {QStringLiteral("DATE_PROCHAIN_CONTROLE"), QStringLiteral("DATE")},
         {QStringLiteral("SEUIL_ALERTE"), QStringLiteral("NUMBER(10) DEFAULT 5 NOT NULL")}
@@ -61,6 +62,52 @@ bool ensureEquipmentFields(QString &error)
                                 .arg(field.first, field.second);
         if (!alter.exec(sql)) {
             error = alter.lastError().text();
+            return false;
+        }
+    }
+    return true;
+}
+
+bool ensureInterventionCompatibilityViews(QString &error)
+{
+    const QList<QPair<QString, QString>> views = {
+        {QStringLiteral("EMPLOYES"),
+         QStringLiteral("CREATE VIEW EMPLOYES AS "
+                        "SELECT ID_EMPLOYE, TRIM(NOM || ' ' || PRENOM) AS NOM_PRENOM, "
+                        "GRADE, SPECIALITE FROM EMPLOYE")},
+        {QStringLiteral("EQUIPEMENTS"),
+         QStringLiteral("CREATE VIEW EQUIPEMENTS AS "
+                        "SELECT ID_EQUIPEMENT, CATEGORIE, QUANTITE, ETAT, "
+                        "DATE_PEREMPTION, IMMATRICULATION FROM EQUIPEMENT")}
+    };
+
+    QSqlDatabase db = QSqlDatabase::database();
+    for (const auto &view : views) {
+        QSqlQuery object(db);
+        object.prepare(QStringLiteral(
+            "SELECT COUNT(*) FROM USER_TABLES WHERE TABLE_NAME=:name"));
+        object.bindValue(QStringLiteral(":name"), view.first);
+        if (!object.exec() || !object.next()) {
+            error = object.lastError().text();
+            return false;
+        }
+        if (object.value(0).toInt() != 0)
+            continue;
+
+        QSqlQuery existingView(db);
+        existingView.prepare(QStringLiteral(
+            "SELECT COUNT(*) FROM USER_VIEWS WHERE VIEW_NAME=:name"));
+        existingView.bindValue(QStringLiteral(":name"), view.first);
+        if (!existingView.exec() || !existingView.next()) {
+            error = existingView.lastError().text();
+            return false;
+        }
+        if (existingView.value(0).toInt() != 0)
+            continue;
+
+        QSqlQuery create(db);
+        if (!create.exec(view.second)) {
+            error = create.lastError().text();
             return false;
         }
     }
@@ -96,6 +143,13 @@ int main(int argc, char *argv[])
     if (!ensureEquipmentFields(equipmentError)) {
         QMessageBox::critical(nullptr, QObject::tr("Équipements indisponibles"),
             QObject::tr("Impossible de préparer la table des équipements.\n\n%1").arg(equipmentError));
+        return 1;
+    }
+
+    if (!ensureInterventionCompatibilityViews(equipmentError)) {
+        QMessageBox::critical(nullptr, QObject::tr("Interventions indisponibles"),
+            QObject::tr("Impossible de relier les tables Employés et Équipements aux interventions.\n\n%1")
+                .arg(equipmentError));
         return 1;
     }
 

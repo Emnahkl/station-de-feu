@@ -126,7 +126,7 @@ QVector<Occupe> occupees(const QString &sql, int idIntervention);
 QSet<QString> chaines(const QString &sql, int idIntervention)
 {
     QSet<QString> s;
-    QSqlQuery q(QSqlDatabase::database(QStringLiteral("firestation-main")));
+    QSqlQuery q(QSqlDatabase::database());
     q.prepare(sql);
     q.bindValue(":id", idIntervention);
     q.bindValue(":t", QString("Terminée"));
@@ -139,7 +139,7 @@ QSet<QString> chaines(const QString &sql, int idIntervention)
 QVector<Occupe> occupees(const QString &sql, int idIntervention)
 {
     QVector<Occupe> r;
-    QSqlQuery q(QSqlDatabase::database(QStringLiteral("firestation-main")));
+    QSqlQuery q(QSqlDatabase::database());
     q.prepare(sql);
     q.bindValue(":id", idIntervention);
     q.bindValue(":t", QString("Terminée"));
@@ -171,7 +171,7 @@ QVector<int> Affectation::compter(int idIntervention)
         "SELECT COUNT(DISTINCT IMMATRICULATION) FROM PARTICIPER_UTILISER WHERE ID_INTERVENTION = :id",
         "SELECT COUNT(*) FROM NECESSITER WHERE ID_INTERVENTION = :id" };
     for (int i = 0; i < 3; ++i) {
-        QSqlQuery q(QSqlDatabase::database(QStringLiteral("firestation-main")));
+        QSqlQuery q(QSqlDatabase::database());
         q.prepare(sql[i]);
         q.bindValue(":id", idIntervention);
         if (executer(q) && q.next())
@@ -201,7 +201,7 @@ PropositionAffectation Affectation::proposer(const Intervention &it)
     // ------------------------------------------------------------ véhicules
     QVector<PropositionAffectation::Vehicule> libres;
     {
-        QSqlQuery q(QSqlDatabase::database(QStringLiteral("firestation-main")));
+        QSqlQuery q(QSqlDatabase::database());
         q.prepare("SELECT IMMATRICULATION, TYPE, MODELE, ETAT FROM VEHICULES ORDER BY KILOMETRAGE, IMMATRICULATION");
         if (executer(q)) {
             static const QStringList horsService = QStringList() << "panne" << "maintenance" << "hors"
@@ -261,7 +261,7 @@ PropositionAffectation Affectation::proposer(const Intervention &it)
     QVector<Candidat> candidats;
     QMap<int, int> charges;          // employé -> nombre de missions sur les 7 derniers jours
     {
-        QSqlQuery qc(QSqlDatabase::database(QStringLiteral("firestation-main")));
+        QSqlQuery qc(QSqlDatabase::database());
         qc.prepare("SELECT PU.ID_EMPLOYE, COUNT(DISTINCT PU.ID_INTERVENTION) FROM PARTICIPER_UTILISER PU "
                    "JOIN INTERVENTIONS I ON I.ID_INTERVENTION = PU.ID_INTERVENTION "
                    "WHERE PU.ID_INTERVENTION <> :id AND I.DATE_INTERVENTION >= TRUNC(SYSDATE) - 7 "
@@ -272,7 +272,7 @@ PropositionAffectation Affectation::proposer(const Intervention &it)
                 charges.insert(qc.value(0).toInt(), qc.value(1).toInt());
     }
     {
-        QSqlQuery q(QSqlDatabase::database(QStringLiteral("firestation-main")));
+        QSqlQuery q(QSqlDatabase::database());
         q.prepare("SELECT ID_EMPLOYE, NOM_PRENOM, GRADE, SPECIALITE FROM EMPLOYES ORDER BY ID_EMPLOYE");
         if (executer(q)) {
             while (q.next()) {
@@ -354,7 +354,7 @@ PropositionAffectation Affectation::proposer(const Intervention &it)
     // ------------------------------------------------------------ équipements
     QMap<int, int> utilisations;     // équipement -> nombre d'interventions non terminées qui l'utilisent
     {
-        QSqlQuery q(QSqlDatabase::database(QStringLiteral("firestation-main")));
+        QSqlQuery q(QSqlDatabase::database());
         q.prepare("SELECT N.ID_EQUIPEMENT, COUNT(*) FROM NECESSITER N JOIN INTERVENTIONS I "
                   "ON I.ID_INTERVENTION = N.ID_INTERVENTION "
                   "WHERE N.ID_INTERVENTION <> :id AND (I.STATUT IS NULL OR I.STATUT <> :t) GROUP BY N.ID_EQUIPEMENT");
@@ -372,7 +372,7 @@ PropositionAffectation Affectation::proposer(const Intervention &it)
         static const QStringList mauvaisEtat = QStringList() << "hors" << "defect" << "mauvais" << "perim"
                                                              << "casse" << "reparation";
         QVector<PropositionAffectation::Equipement> libresEq;
-        QSqlQuery q(QSqlDatabase::database(QStringLiteral("firestation-main")));
+        QSqlQuery q(QSqlDatabase::database());
         q.prepare("SELECT ID_EQUIPEMENT, CATEGORIE, QUANTITE, ETAT, TO_CHAR(DATE_PEREMPTION, 'YYYY-MM-DD'), IMMATRICULATION "
                   "FROM EQUIPEMENTS ORDER BY ID_EQUIPEMENT");
         if (executer(q)) {
@@ -490,7 +490,7 @@ QVector<RessourceDispo> Affectation::disponibilites()
     // clé de la ressource -> numéros des interventions NON terminées qui l'utilisent
     auto occupations = [](const QString &sql) {
         QMap<QString, QStringList> m;
-        QSqlQuery q(QSqlDatabase::database(QStringLiteral("firestation-main")));
+        QSqlQuery q(QSqlDatabase::database());
         q.prepare(sql);
         q.bindValue(":t", QString("Terminée"));
         if (executer(q)) {
@@ -521,7 +521,7 @@ QVector<RessourceDispo> Affectation::disponibilites()
     // ---- employés
     int debut = r.size();
     {
-        QSqlQuery q(QSqlDatabase::database(QStringLiteral("firestation-main")));
+        QSqlQuery q(QSqlDatabase::database());
         q.prepare("SELECT ID_EMPLOYE, NOM_PRENOM, GRADE, SPECIALITE FROM EMPLOYES ORDER BY NOM_PRENOM");
         if (executer(q)) {
             while (q.next()) {
@@ -543,7 +543,7 @@ QVector<RessourceDispo> Affectation::disponibilites()
     {
         static const QStringList horsService = QStringList() << "panne" << "maintenance" << "hors"
                                                              << "reparation" << "indisponible" << "accident";
-        QSqlQuery q(QSqlDatabase::database(QStringLiteral("firestation-main")));
+        QSqlQuery q(QSqlDatabase::database());
         q.prepare("SELECT IMMATRICULATION, TYPE, MODELE, ETAT FROM VEHICULES ORDER BY IMMATRICULATION");
         if (executer(q)) {
             while (q.next()) {
@@ -575,7 +575,7 @@ QVector<RessourceDispo> Affectation::disponibilites()
     {
         static const QStringList mauvaisEtat = QStringList() << "hors" << "defect" << "mauvais" << "perim"
                                                              << "casse" << "reparation";
-        QSqlQuery q(QSqlDatabase::database(QStringLiteral("firestation-main")));
+        QSqlQuery q(QSqlDatabase::database());
         q.prepare("SELECT ID_EQUIPEMENT, CATEGORIE, QUANTITE, ETAT, TO_CHAR(DATE_PEREMPTION, 'YYYY-MM-DD'), IMMATRICULATION "
                   "FROM EQUIPEMENTS ORDER BY CATEGORIE, ID_EQUIPEMENT");
         if (executer(q)) {
@@ -616,7 +616,7 @@ bool Affectation::enregistrer(int idIntervention, const PropositionAffectation &
         g_erreur = QObject::tr("Affectation incomplète : il faut au moins un véhicule et un employé.");
         return false;
     }
-    QSqlDatabase db = QSqlDatabase::database(QStringLiteral("firestation-main"));
+    QSqlDatabase db = QSqlDatabase::database();
     const bool transaction = db.transaction();        // tout ou rien (si le pilote le permet)
     auto echec = [&]() { if (transaction) db.rollback(); return false; };
 

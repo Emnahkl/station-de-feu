@@ -9,6 +9,7 @@ class QPushButton;
 class QStackedWidget;
 class EmployeeMainWindow;
 class EquipementsWindow;
+class GestionInterventions;
 
 class IntegratedWindow : public QMainWindow
 {
@@ -25,6 +26,7 @@ private:
     QStackedWidget *pages = nullptr;
     EmployeeMainWindow *employes = nullptr;
     EquipementsWindow *equipements = nullptr;
+    GestionInterventions *interventions = nullptr;
     QList<QPushButton *> menuButtons;
 };
 

@@ -202,7 +202,7 @@ QStringList Intervention::erreurs() const
 // Une autre intervention identique existe-t-elle déjà ? (évite les doublons : double clic, ressaisie...)
 int Intervention::idDoublon() const
 {
-    QSqlQuery q(QSqlDatabase::database(QStringLiteral("firestation-main")));
+    QSqlQuery q(QSqlDatabase::database());
     q.prepare("SELECT ID_INTERVENTION FROM INTERVENTIONS "
               "WHERE UPPER(TYPE_INTERVENTION) = UPPER(:t) AND UPPER(ADRESSE) = UPPER(:a) "
               "AND DATE_INTERVENTION = TO_DATE(:d, 'YYYY-MM-DD') AND HEURE = :h "
@@ -220,7 +220,7 @@ int Intervention::idDoublon() const
 // Clôture automatique : date dépassée => statut « Terminée »
 bool Intervention::cloturerPassees()
 {
-    QSqlQuery q(QSqlDatabase::database(QStringLiteral("firestation-main")));
+    QSqlQuery q(QSqlDatabase::database());
     q.prepare("UPDATE INTERVENTIONS SET STATUT = 'Terminée' "
               "WHERE DATE_INTERVENTION < TRUNC(SYSDATE) AND (STATUT IS NULL OR STATUT <> 'Terminée')");
     return executer(q);
@@ -237,7 +237,7 @@ bool Intervention::ajouter()
     }
     m_type = m_type.simplified();
     m_adresse = m_adresse.simplified();
-    QSqlQuery q(QSqlDatabase::database(QStringLiteral("firestation-main")));
+    QSqlQuery q(QSqlDatabase::database());
     q.prepare("INSERT INTO INTERVENTIONS "
               "(TYPE_INTERVENTION, ADRESSE, DATE_INTERVENTION, HEURE, GRAVITE, STATUT, ID_ZONE) "
               "VALUES (:t, :a, TO_DATE(:d, 'YYYY-MM-DD'), :h, :g, :s, :z)");
@@ -254,7 +254,7 @@ bool Intervention::ajouter()
 // ---------------------------------------------------------------- UPDATE
 bool Intervention::demarrerSiEnAttente(int id)
 {
-    QSqlQuery q(QSqlDatabase::database(QStringLiteral("firestation-main")));
+    QSqlQuery q(QSqlDatabase::database());
     q.prepare("UPDATE INTERVENTIONS SET STATUT = 'En cours' WHERE ID_INTERVENTION = :id AND STATUT = 'En attente'");
     q.bindValue(":id", id);
     return executer(q);
@@ -269,7 +269,7 @@ bool Intervention::modifier()
     }
     m_type = m_type.simplified();
     m_adresse = m_adresse.simplified();
-    QSqlQuery q(QSqlDatabase::database(QStringLiteral("firestation-main")));
+    QSqlQuery q(QSqlDatabase::database());
     q.prepare("UPDATE INTERVENTIONS SET "
               "TYPE_INTERVENTION = :t, ADRESSE = :a, "
               "DATE_INTERVENTION = TO_DATE(:d, 'YYYY-MM-DD'), HEURE = :h, "
@@ -295,7 +295,7 @@ bool Intervention::modifier()
 // ---------------------------------------------------------------- DELETE
 bool Intervention::supprimer(int id)
 {
-    QSqlQuery q(QSqlDatabase::database(QStringLiteral("firestation-main")));
+    QSqlQuery q(QSqlDatabase::database());
     q.prepare("DELETE FROM INTERVENTIONS WHERE ID_INTERVENTION = :id");
     q.bindValue(":id", id);
     if (!executer(q))
@@ -331,7 +331,7 @@ QVector<Intervention> Intervention::afficher(const QString &gravite,
         sql += " WHERE " + conditions.join(" AND ");
     sql += " ORDER BY ID_INTERVENTION";
 
-    QSqlQuery q(QSqlDatabase::database(QStringLiteral("firestation-main")));
+    QSqlQuery q(QSqlDatabase::database());
     q.prepare(sql);
     if (!gravite.isEmpty())
         q.bindValue(":g", gravite);
@@ -369,7 +369,7 @@ QVector<Intervention> Intervention::afficher(const QString &gravite,
 QVector<QPair<int, QString> > Intervention::zones()
 {
     QVector<QPair<int, QString> > liste;
-    QSqlQuery q(QSqlDatabase::database(QStringLiteral("firestation-main")));
+    QSqlQuery q(QSqlDatabase::database());
     q.prepare("SELECT ID_ZONE, NOM FROM ZONE_COUVERTURE ORDER BY ID_ZONE");
     if (!executer(q))
         return liste;
@@ -382,7 +382,7 @@ QVector<QPair<int, QString> > Intervention::zones()
 QMap<int, QString> Intervention::risquesZones()
 {
     QMap<int, QString> risques;
-    QSqlQuery q(QSqlDatabase::database(QStringLiteral("firestation-main")));
+    QSqlQuery q(QSqlDatabase::database());
     q.prepare("SELECT ID_ZONE, NIVEAU_RISQUE FROM ZONE_COUVERTURE");
     if (!executer(q))
         return risques;
@@ -394,7 +394,7 @@ QMap<int, QString> Intervention::risquesZones()
 QMap<int, int> Intervention::tempsZones()
 {
     QMap<int, int> temps;
-    QSqlQuery q(QSqlDatabase::database(QStringLiteral("firestation-main")));
+    QSqlQuery q(QSqlDatabase::database());
     q.prepare("SELECT ID_ZONE, COALESCE(TEMPS_INTERVENTION, 10) FROM ZONE_COUVERTURE");
     if (!executer(q))
         return temps;
