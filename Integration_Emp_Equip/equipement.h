@@ -7,6 +7,9 @@
 #include <QSqlQuery>
 #include <QSqlQueryModel>
 
+// Returns the equipment table already present in the connected Oracle schema.
+QString equipementTableName();
+
 enum ColEquipement {
     COL_ID = 0, COL_NOM, COL_TYPE, COL_QTE, COL_DATE_ACQ, COL_ETAT,
     COL_DATE_CTRL, COL_DATE_EXP, COL_AFFECT, COL_SEUIL

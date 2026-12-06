@@ -1,6 +1,7 @@
 #include "integration/integratedwindow.h"
 #include "employee_task_s11/connection.h"
 #include "employee_task_s11/employe.h"
+#include "equipement.h"
 
 #include <QApplication>
 #include <QList>
@@ -15,7 +16,10 @@ bool ensureEquipmentFields(QString &error)
 {
     QSqlDatabase db = QSqlDatabase::database();
     QSqlQuery query(db);
-    if (!query.exec("SELECT COUNT(*) FROM USER_TABLES WHERE TABLE_NAME='EQUIPEMENT'")) {
+    const QString table = equipementTableName();
+    query.prepare("SELECT COUNT(*) FROM USER_TABLES WHERE TABLE_NAME=:table");
+    query.bindValue(":table", table);
+    if (!query.exec()) {
         error = query.lastError().text();
         return false;
     }
@@ -47,7 +51,8 @@ bool ensureEquipmentFields(QString &error)
     for (const auto &field : fields) {
         QSqlQuery check(db);
         check.prepare("SELECT COUNT(*) FROM USER_TAB_COLUMNS "
-                      "WHERE TABLE_NAME='EQUIPEMENT' AND COLUMN_NAME=:name");
+                      "WHERE TABLE_NAME=:table AND COLUMN_NAME=:name");
+        check.bindValue(QStringLiteral(":table"), table);
         check.bindValue(QStringLiteral(":name"), field.first);
         if (!check.exec() || !check.next()) {
             error = check.lastError().text();
@@ -57,8 +62,8 @@ bool ensureEquipmentFields(QString &error)
             continue;
 
         QSqlQuery alter(db);
-        const QString sql = QStringLiteral("ALTER TABLE EQUIPEMENT ADD (%1 %2)")
-                                .arg(field.first, field.second);
+        const QString sql = QStringLiteral("ALTER TABLE %1 ADD (%2 %3)")
+                                .arg(table, field.first, field.second);
         if (!alter.exec(sql)) {
             error = alter.lastError().text();
             return false;

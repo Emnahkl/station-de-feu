@@ -1,6 +1,8 @@
 #include "connection.h"
 
 #include <QDebug>
+#include <QDir>
+#include <QFileInfo>
 #include <QSettings>
 #include <QSqlDatabase>
 #include <QSqlError>
@@ -25,15 +27,45 @@ QStringList pilotesOracle()
 #ifdef Q_OS_WIN
     QSettings reg("HKEY_LOCAL_MACHINE\\SOFTWARE\\ODBC\\ODBCINST.INI\\ODBC Drivers", QSettings::NativeFormat);
     const QStringList noms = reg.childKeys();
-    for (const QString &n : noms)
-        if (n.contains("Oracle", Qt::CaseInsensitive) && !n.contains("Microsoft", Qt::CaseInsensitive))
+    for (const QString &n : noms) {
+        if (!n.contains("Oracle", Qt::CaseInsensitive) || n.contains("Microsoft", Qt::CaseInsensitive))
+            continue;
+        QSettings detail("HKEY_LOCAL_MACHINE\\SOFTWARE\\ODBC\\ODBCINST.INI\\" + n,
+                         QSettings::NativeFormat);
+        if (QFileInfo::exists(detail.value("Driver").toString()))
             l << n;
+    }
 #endif
     const QStringList courants = {"Oracle in XE", "Oracle in OraDB21Home1", "Oracle in OraDB19Home1",
                                   "Oracle in OraDB18Home1", "Oracle in OraClient11g_home1"};
-    for (const QString &n : courants)
-        if (!l.contains(n)) l << n;
+    for (const QString &n : courants) {
+        if (l.contains(n)) continue;
+#ifdef Q_OS_WIN
+        QSettings detail("HKEY_LOCAL_MACHINE\\SOFTWARE\\ODBC\\ODBCINST.INI\\" + n,
+                         QSettings::NativeFormat);
+        if (QFileInfo::exists(detail.value("Driver").toString())) l << n;
+#else
+        l << n;
+#endif
+    }
     return l;
+}
+
+void ajouterCheminOracleAuPath(const QString &pilote)
+{
+#ifdef Q_OS_WIN
+    QSettings detail("HKEY_LOCAL_MACHINE\\SOFTWARE\\ODBC\\ODBCINST.INI\\" + pilote,
+                     QSettings::NativeFormat);
+    const QString driverFile = detail.value("Driver").toString();
+    const QString oracleBin = QFileInfo(driverFile).absolutePath();
+    if (QFileInfo::exists(driverFile) && !oracleBin.isEmpty()) {
+        const QString pathActuel = qEnvironmentVariable("PATH");
+        if (!pathActuel.contains(oracleBin, Qt::CaseInsensitive))
+            qputenv("PATH", QDir::toNativeSeparators(oracleBin).toLocal8Bit() + ";" + pathActuel.toLocal8Bit());
+    }
+#else
+    Q_UNUSED(pilote);
+#endif
 }
 
 // Serveur injoignable (Tailscale coupe, pare-feu, service Oracle arrete...)
@@ -94,6 +126,7 @@ bool Connection::createconnect()
                                             "(CONNECT_DATA=(SID=%3)))").arg(hote).arg(kPort).arg(kSid);
         bool injoignable = false;
         for (const QString &pilote : pilotes) {
+            ajouterCheminOracleAuPath(pilote);
             for (const QString &dbq : {ezconnect, descripteur}) {
                 e = essayer(QString("DRIVER={%1};DBQ=%2").arg(pilote, dbq),
                             QString("%1 @ %2:%3").arg(pilote, hote).arg(kPort));

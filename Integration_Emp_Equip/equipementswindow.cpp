@@ -323,9 +323,13 @@ void EquipementsWindow::lancerInventaireQr()
     QStringList missing;
     for (auto it = attendus.cbegin(); it != attendus.cend(); ++it) {
         const int manque = it.value().quantite - scannes.value(it.key());
-        if (manque > 0)
-            missing << QStringLiteral("- %1 (%2) : %3 قطعة ناقصة")
-                .arg(it.value().nom, it.value().type).arg(manque);
+        if (manque > 0) {
+            missing << QStringLiteral("- %1 (%2) : %3 manquante(s), attendu %4 / scanné %5")
+                .arg(it.value().nom, it.value().type)
+                .arg(manque)
+                .arg(it.value().quantite)
+                .arg(scannes.value(it.key()));
+        }
     }
     if (missing.isEmpty()) {
         QMessageBox::information(this, QStringLiteral("نتيجة الجرد"),
@@ -333,8 +337,12 @@ void EquipementsWindow::lancerInventaireQr()
         return;
     }
 
-    const QString recipient = QInputDialog::getText(this, QStringLiteral("إرسال النواقص بالبريد"),
-        QStringLiteral("إلى أي بريد إلكتروني نجهّز رسالة النواقص؟"), QLineEdit::Normal, QString(), &ok).trimmed();
+    QMessageBox::warning(this, QStringLiteral("Matériel manquant"),
+        QStringLiteral("%1 équipement(s) manquant(s) dans le véhicule %2 :\n\n%3\n\nUne demande par e-mail va être préparée.")
+            .arg(missing.size()).arg(immatriculation, missing.join('\n')));
+
+    const QString recipient = QInputDialog::getText(this, QStringLiteral("E-mail des équipements manquants"),
+        QStringLiteral("Adresse e-mail du responsable :"), QLineEdit::Normal, QString(), &ok).trimmed();
     if (!ok) return;
     if (!recipient.contains('@')) {
         QMessageBox::warning(this, QStringLiteral("البريد الإلكتروني"), QStringLiteral("اكتب عنوان بريد صحيح."));
@@ -507,6 +515,10 @@ void EquipementsWindow::on_btnStats_clicked()
     // Camembert : équipements par état
     auto *pie = new QPieSeries();
     const auto parEtat = Equipement::statsParEtat();
+    if (parEtat.isEmpty()) {
+        QMessageBox::information(this, "Statistiques", "Aucun équipement à analyser.");
+        return;
+    }
     for (auto it = parEtat.constBegin(); it != parEtat.constEnd(); ++it) {
         QPieSlice *part = pie->append(QString("%1 (%2)").arg(it.key()).arg(it.value()), it.value());
         // Couleurs de la charte : vert = fonctionnel, rouge = en panne, orange = en réparation
@@ -523,20 +535,18 @@ void EquipementsWindow::on_btnStats_clicked()
     auto *bar = new QBarSeries();
     const auto parType = Equipement::statsParType();
     QStringList categories;
-    const QStringList palette = { "#C62828", "#FF6F00", "#2B2B2B", "#2E7D32", "#8E1B1B" };
-    int i = 0;
-    for (auto it = parType.constBegin(); it != parType.constEnd(); ++it, ++i) {
-        auto *set = new QBarSet(it.key());
+    auto *set = new QBarSet("Équipements");
+    for (auto it = parType.constBegin(); it != parType.constEnd(); ++it) {
+        categories << it.key();
         *set << it.value();
-        set->setColor(QColor(palette.at(i % palette.size())));
-        bar->append(set);
     }
-    categories << "Catégories";
+    set->setColor(QColor("#C62828"));
+    if (!categories.isEmpty()) bar->append(set);
     auto *chartType = new QChart();
     chartType->addSeries(bar);
     chartType->setTitle("Nombre d'équipements par catégorie");
     auto *axeX = new QBarCategoryAxis();
-    axeX->append(categories);
+    if (!categories.isEmpty()) axeX->append(categories);
     chartType->addAxis(axeX, Qt::AlignBottom);
     bar->attachAxis(axeX);
     auto *axeY = new QValueAxis();
