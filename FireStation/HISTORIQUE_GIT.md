@@ -26,3 +26,16 @@ git add -- FireStation/HISTORIQUE_GIT.md
 git commit -m "Conserver uniquement FireStation"
 git push origin integration-avec-arduino
 ```
+
+## Intégration du dernier travail reçu
+
+```powershell
+git fetch origin --prune
+git merge --ff-only origin/integration-avec-arduino
+git rm -- FireStation.pro arduino/RFID/RFID.ino modules/employes/employeemainwindow.cpp
+git add -- FireStation
+git commit -m "Integrer les mises a jour dans FireStation"
+git push origin integration-avec-arduino
+```
+
+Les fichiers employés et Arduino reçus à la racine ont été regroupés dans FireStation. Le projet Qt existant conserve les modules de la barrière et du départ camion.
