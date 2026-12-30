@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>AA4 – Guide de montage Arduino – Barrière de la caserne</title>
+<style>
+  @page { size: A4; margin: 14mm 13mm 16mm 13mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 10.5pt; color: #1d2330; line-height: 1.45; margin: 0; }
+  h1 { font-size: 22pt; margin: 0 0 6px; color: #b3261e; }
+  h2 { font-size: 15pt; color: #fff; background: #b3261e; padding: 6px 10px; border-radius: 4px; margin: 0 0 10px; }
+  h3 { font-size: 12pt; color: #b3261e; margin: 14px 0 6px; border-bottom: 1.5px solid #e8c4c1; padding-bottom: 2px; }
+  p { margin: 4px 0 6px; }
+  .page { page-break-after: auto; }
+  .page.cover { page-break-after: always; }
+  h2, h3 { page-break-after: avoid; }
+  tr { page-break-inside: avoid; }
+  .two { page-break-inside: avoid; }
+  .page:last-child { page-break-after: auto; }
+  table { border-collapse: collapse; width: 100%; margin: 6px 0 10px; font-size: 9.6pt; }
+  th { background: #2b3445; color: #fff; text-align: left; padding: 4px 6px; }
+  td { border: 1px solid #cfd5df; padding: 4px 6px; vertical-align: top; }
+  tr:nth-child(even) td { background: #f5f7fa; }
+  .box { border-radius: 6px; padding: 8px 11px; margin: 8px 0; page-break-inside: avoid; }
+  .info { background: #eaf3fc; border-left: 5px solid #2f7dd1; }
+  .warn { background: #fff4e0; border-left: 5px solid #e8930c; }
+  .danger { background: #fdeceb; border-left: 5px solid #c62828; }
+  .ok { background: #e9f6ec; border-left: 5px solid #2e8b47; }
+  .box b.t { display: block; margin-bottom: 2px; }
+  code, .mono { font-family: Consolas, "Courier New", monospace; font-size: 9.3pt; background: #f0f2f5; padding: 0 3px; border-radius: 3px; }
+  pre { font-family: Consolas, "Courier New", monospace; font-size: 8.4pt; background: #1e2430; color: #e6e9ef; padding: 8px 10px; border-radius: 5px; white-space: pre-wrap; line-height: 1.3; margin: 6px 0; page-break-inside: avoid; }
+  .step { display: flex; gap: 10px; margin: 7px 0; page-break-inside: avoid; }
+  .num { flex: 0 0 26px; height: 26px; border-radius: 50%; background: #b3261e; color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+  .step div.c { flex: 1; }
+  .chk { font-size: 13pt; }
+  figure { margin: 6px 0; text-align: center; page-break-inside: avoid; }
+  figcaption { font-size: 9pt; color: #5b6475; font-style: italic; }
+  .cover { text-align: center; padding-top: 40px; }
+  .cover .sub { font-size: 13pt; color: #444; }
+  .toc { text-align: left; margin: 26px auto; width: 82%; font-size: 11pt; }
+  .toc li { margin: 4px 0; }
+  .two { display: flex; gap: 12px; }
+  .two > div { flex: 1; }
+  .tag { display: inline-block; padding: 0 6px; border-radius: 3px; color: #fff; font-weight: 600; font-size: 9pt; }
+  .pill { display:inline-block; width:11px; height:11px; border-radius:2px; vertical-align:middle; margin-right:3px; border:1px solid #0003; }
+  small { color: #5b6475; }
+</style>
+</head>
+<body>
+
+<!-- ============================ COUVERTURE ============================ -->
+<div class="page cover">
+  <h1>Validation AA4 – Scénario Arduino</h1>
+  <div class="sub">Gestion de caserne de pompiers – « Après confirmation de l'affectation, le camion quitte la caserne »</div>
+  <p style="margin-top:14px;font-size:12pt"><b>Partie IN</b> : clavier 4×4 → identifiant de l'intervention &nbsp;|&nbsp; <b>Partie OUT</b> : LED + servomoteur SG90 (barrière)</p>
+  <svg id="cover" width="620" height="230" style="margin-top:10px"></svg>
+  <div class="toc">
+    <b>Ce guide couvre les étapes 1 à 3 (montage seulement) :</b>
+    <ol>
+      <li>Étape 1 – Comprendre l'architecture et le trajet des informations</li>
+      <li>Étape 2a – Connaître chaque composant de tes photos</li>
+      <li>Étape 2b – Alimentation : la limite du servomoteur et la solution sûre</li>
+      <li>Étape 2c – Choix des broches et vérification des conflits</li>
+      <li>Étape 2d – Schéma de câblage global</li>
+      <li>Étape 2e – Montage <b>trou par trou</b> (19 connexions, dans l'ordre)</li>
+      <li>Étape 3 – Installer et configurer Arduino IDE</li>
+      <li>Tests du montage (4 croquis de test) + dépannage</li>
+      <li>Ce que tu dois me confirmer avant l'étape 4 (programme final + Qt + Oracle)</li>
+    </ol>
+  </div>
+  <div class="box warn" style="text-align:left;width:82%;margin:0 auto">
+    <b class="t">Règle d'or pour débutante</b>
+    On câble toujours <b>câble USB débranché</b>. On vérifie avec le tableau, connexion par connexion, et seulement ensuite on rebranche l'USB.
+  </div>
+</div>
+
+<!-- ============================ ÉTAPE 1 ============================ -->
+<div class="page">
+  <h2>Étape 1 – Comprendre l'architecture</h2>
+  <p>Le système a <b>trois « cerveaux »</b> qui se parlent : l'<b>Arduino</b> (le petit ordinateur sur la table), l'<b>application Qt</b> sur ton PC (ton application de gestion de caserne) et la <b>base Oracle</b> (la mémoire de la caserne). L'Arduino ne connaît <u>rien</u> aux interventions : il lit un numéro, le transmet, et obéit à la réponse. C'est Qt qui décide, en interrogeant Oracle.</p>
+  <figure><svg id="archi" width="690" height="330"></svg>
+  <figcaption>Figure 1 – Les composants et le trajet des informations (numéros = ordre chronologique)</figcaption></figure>
+
+  <h3>Le trajet d'une demande de départ, pas à pas</h3>
+  <table>
+    <tr><th style="width:4%">#</th><th style="width:22%">Où ?</th><th>Ce qui se passe</th></tr>
+    <tr><td>1</td><td>Clavier → Arduino</td><td>Le pompier tape le numéro de l'intervention (ex. <code>1</code> <code>2</code>), corrige avec <code>*</code> si besoin, puis valide avec <code>#</code>. L'Arduino « balaie » les 8 fils du clavier pour savoir quelle touche est appuyée.</td></tr>
+    <tr><td>2</td><td>Arduino → Qt (USB)</td><td>L'Arduino envoie une ligne de texte sur le câble USB, par exemple <code>ID:12</code> suivi d'un retour à la ligne. Le câble USB sert à la fois d'<b>alimentation</b> et de <b>liaison série</b> (port COM).</td></tr>
+    <tr><td>3</td><td>Qt → Oracle</td><td>Qt (classe <code>QSerialPort</code>) reçoit la ligne, extrait <code>12</code>, puis interroge la base via QODBC : l'intervention existe ? un véhicule affecté ? des employés affectés ? statut compatible ?</td></tr>
+    <tr><td>4</td><td>Oracle → Qt</td><td>Oracle renvoie les résultats des requêtes SQL.</td></tr>
+    <tr><td>5</td><td>Qt → Oracle</td><td><b>Seulement si tout est bon</b> : Qt met à jour le statut de l'intervention (une seule fois – pas de départ en double).</td></tr>
+    <tr><td>6</td><td>Qt → Arduino (USB)</td><td>Qt renvoie <code>AUTORISE</code> ou <code>REFUSE</code> (une ligne de texte).</td></tr>
+    <tr><td>7</td><td>Arduino → LED</td><td>AUTORISE → LED verte allumée. REFUSE → LED rouge allumée.</td></tr>
+    <tr><td>8</td><td>Arduino → Servo</td><td>AUTORISE → le SG90 tourne de 0° à 90° : la barrière se lève, le camion sort, puis elle se referme. REFUSE → le servo ne bouge pas, barrière fermée.</td></tr>
+  </table>
+  <div class="box info"><b class="t">Le protocole (aperçu – détaillé à l'étape 5)</b>
+  Arduino → Qt : <code>ID:&lt;numéro&gt;\n</code> &nbsp;•&nbsp; Qt → Arduino : <code>AUTORISE\n</code> ou <code>REFUSE\n</code> &nbsp;•&nbsp; Sans réponse au bout de 5 s → l'Arduino considère « REFUSE » (barrière fermée par sécurité).</div>
+</div>
+
+<div class="page">
+  <h3>Rôle de chaque composant</h3>
+  <table>
+    <tr><th style="width:22%">Composant</th><th style="width:12%">Partie</th><th>Rôle dans le scénario</th></tr>
+    <tr><td>Clavier matriciel 4×4</td><td>IN</td><td>Saisie de l'identifiant. Chiffres <code>0-9</code> = numéro, <code>*</code> = effacer, <code>#</code> = valider. Les touches A, B, C, D ne sont pas utilisées (ignorées).</td></tr>
+    <tr><td>Arduino UNO</td><td>IN + OUT</td><td>Lit le clavier, dialogue avec Qt par USB, commande les LED et le servo.</td></tr>
+    <tr><td>Câble USB</td><td>Liaison</td><td>Alimente l'Arduino en 5 V <b>et</b> transporte les messages (port COM).</td></tr>
+    <tr><td>Application Qt (PC)</td><td>Décision</td><td>Reçoit l'ID, vérifie dans Oracle, met à jour le statut, renvoie la décision. Elle sera intégrée à ton module <b>Interventions</b> existant.</td></tr>
+    <tr><td>Oracle 11g XE</td><td>Données</td><td>Contient les interventions et les affectations (véhicule + employés).</td></tr>
+    <tr><td>LED verte + résistance</td><td>OUT</td><td>Signal visuel « départ autorisé ».</td></tr>
+    <tr><td>LED rouge + résistance</td><td>OUT</td><td>Signal visuel « départ refusé ».</td></tr>
+    <tr><td>Servomoteur SG90</td><td>OUT</td><td>Barrière de la caserne : 0° = fermée, 90° = ouverte. Tu peux coller un bâtonnet ou une bande de carton sur le palonnier blanc pour figurer la barrière.</td></tr>
+    <tr><td>Breadboard (400 points)</td><td>Support</td><td>Permet de relier les composants sans souder. On y met les LED, les résistances et les rails d'alimentation.</td></tr>
+    <tr><td>Câbles Dupont</td><td>Liaison</td><td>Il te faut au moins <b>19 câbles mâle-mâle</b> (2 alimentation + 2 LED + 3 servo + 8 clavier, plus 4 de réserve).</td></tr>
+  </table>
+
+  <h2 style="margin-top:14px">Étape 2a – Connaître tes composants (d'après tes photos)</h2>
+  <h3>La breadboard : quels trous sont reliés entre eux ?</h3>
+  <div class="two">
+    <div><figure><svg id="bbinside" width="330" height="440"></svg>
+    <figcaption>Figure 2 – Les trous de même couleur sont reliés par une lamelle métallique cachée.</figcaption></figure></div>
+    <div>
+      <p>Ta breadboard a <b>30 lignes</b> (numérotées 1 à 30) et <b>10 colonnes</b> (a b c d e | f g h i j), plus <b>2 rails</b> de chaque côté.</p>
+      <p><b>① Les lignes :</b> dans une même ligne, les 5 trous <b>a-b-c-d-e</b> sont reliés entre eux. Exemple : <code>a5</code>, <code>b5</code>, <code>c5</code>, <code>d5</code>, <code>e5</code> = un seul point électrique.</p>
+      <p><b>② La rigole centrale</b> coupe : <code>e5</code> n'est <u>pas</u> relié à <code>f5</code>.</p>
+      <p><b>③ Deux lignes différentes ne sont pas reliées :</b> <code>e5</code> et <code>e6</code> sont séparés. C'est pour ça qu'une LED se pose « à cheval » sur deux lignes.</p>
+      <p><b>④ Les rails</b> (sur les bords) sont reliés <u>verticalement</u> sur toute la longueur :</p>
+      <ul style="margin:2px 0 6px 0;padding-left:18px">
+        <li>colonne à côté de la <span style="color:#d32f2f;font-weight:700">ligne rouge (+)</span> = le <b>5 V</b></li>
+        <li>colonne à côté de la <span style="color:#1565c0;font-weight:700">ligne bleue (−)</span> = la <b>masse GND</b></li>
+      </ul>
+      <div class="box warn"><b class="t">Sur ta breadboard (photo 1)</b>Rail de gauche : la colonne <b>extérieure</b> (côté bord, ligne rouge) est le <b>+</b>, la colonne <b>intérieure</b> (côté colonne a, ligne bleue) est le <b>−</b>. On n'utilise que le rail de <b>gauche</b>.</div>
+      <div class="box info"><b class="t">Vérification</b>Sur certaines petites breadboards les rails sont coupés au milieu. Sur la tienne les marques rouge/bleue sont continues : ils sont continus. Si à l'étape de test le servo ne bouge pas alors que les LED marchent, voir le dépannage (page tests).</div>
+    </div>
+  </div>
+</div>
+
+<div class="page">
+  <h3>La LED : la patte longue est le +</h3>
+  <div class="two">
+    <div><figure><svg id="ledfig" width="320" height="170"></svg><figcaption>Figure 3 – Repérer l'anode (+) et la cathode (−)</figcaption></figure></div>
+    <div>
+      <p>Une LED ne marche que dans <b>un seul sens</b>. <b>Patte longue = anode (+)</b>, vers la broche Arduino. <b>Patte courte = cathode (−)</b>, vers la masse. Le bord du plastique est aussi aplati côté −.</p>
+      <p>Si tu as déjà coupé les pattes à la même longueur : regarde le méplat, ou essaie dans l'autre sens (une LED à l'envers ne s'abîme pas à 5 V avec résistance, elle reste juste éteinte).</p>
+      <div class="box warn"><b class="t">Ta LED « rouge »</b>Sur ta photo 5, la deuxième LED paraît <b>orange</b>. Ça ne change rien au câblage : elle jouera le rôle de la LED « refusé ». Dis simplement au professeur « LED rouge/orange = refus ».</div>
+    </div>
+  </div>
+
+  <h3>La résistance : elle protège la LED</h3>
+  <div class="two">
+    <div><figure><svg id="resfig" width="320" height="120"></svg><figcaption>Figure 4 – Lire les anneaux (corps bleu = résistance 1 %, 5 anneaux)</figcaption></figure></div>
+    <div>
+      <p>Sans résistance, la LED tirerait trop de courant et l'Arduino ou la LED pourrait griller. Une résistance n'a <b>pas de sens</b> : on peut la retourner.</p>
+      <p>Sur ta photo 6 on voit un corps bleu avec des anneaux rouge/noir : c'est très probablement <b>220 Ω</b> (rouge-rouge-noir-noir-marron). Calcul : I = (5 V − 2 V) / 220 Ω ≈ <b>14 mA</b> → parfait (maximum conseillé par broche : 20 mA).</p>
+      <p><small>Si c'est marron-noir-noir-marron-marron (1 kΩ) : ça marche aussi, la LED sera juste moins lumineuse (≈ 3 mA). Toute valeur entre 150 Ω et 1 kΩ convient.</small></p>
+    </div>
+  </div>
+
+  <h3>Le servomoteur SG90 : 3 fils</h3>
+  <table>
+    <tr><th>Couleur du fil (photo 4)</th><th>Nom</th><th>Rôle</th><th>Va vers</th></tr>
+    <tr><td><span class="pill" style="background:#f39c12"></span>Orange</td><td>Signal (PWM)</td><td>Reçoit l'ordre d'angle</td><td>Broche <b>D10</b></td></tr>
+    <tr><td><span class="pill" style="background:#d32f2f"></span>Rouge</td><td>VCC</td><td>Alimentation 5 V</td><td>Rail <b>+</b> (5 V)</td></tr>
+    <tr><td><span class="pill" style="background:#6b3e1f"></span>Marron</td><td>GND</td><td>Masse</td><td>Rail <b>−</b> (GND)</td></tr>
+  </table>
+  <p>Le connecteur noir du servo est <b>femelle</b> : on enfonce dedans 3 câbles Dupont mâle-mâle. Fixe un des palonniers blancs (la croix ou le bras simple) sur l'axe : c'est la barrière.</p>
+
+  <h3>Le clavier 4×4 : 8 broches</h3>
+  <div class="two">
+    <div><figure><svg id="kpfig" width="320" height="230"></svg><figcaption>Figure 5 – Les 8 broches, clavier vu de face, nappe vers le bas</figcaption></figure></div>
+    <div>
+      <p>Le clavier n'a pas 16 fils mais <b>8</b> : 4 <b>lignes</b> (R1 à R4) et 4 <b>colonnes</b> (C1 à C4). Une touche relie une ligne à une colonne quand on appuie. L'Arduino teste les combinaisons très vite : c'est le « balayage ».</p>
+      <p>Clavier posé <b>face à toi</b>, nappe vers le bas, les broches se comptent <b>de gauche à droite : 1 à 8</b>.</p>
+      <p>1-2-3-4 = lignes R1-R2-R3-R4 &nbsp; 5-6-7-8 = colonnes C1-C2-C3-C4.</p>
+      <div class="box info"><b class="t">Pas de résistance pour le clavier</b>L'Arduino active des résistances internes (« pull-up ») dans la bibliothèque Keypad. Le clavier se branche directement.</div>
+      <p><small>Le connecteur du clavier est femelle : on y enfonce 8 câbles mâle-mâle qui vont <b>directement</b> à l'Arduino (pas besoin de passer par la breadboard).</small></p>
+    </div>
+  </div>
+</div>
+
+<!-- ============================ ALIMENTATION ============================ -->
+<div class="page">
+  <h2>Étape 2b – Alimentation : la limite du servomoteur</h2>
+  <p>Tout le montage est alimenté par le <b>câble USB</b> du PC : environ <b>5 V et 500 mA maximum</b>. Faisons le bilan :</p>
+  <table>
+    <tr><th>Consommateur</th><th>Courant typique</th><th>Pire cas</th></tr>
+    <tr><td>Arduino UNO lui-même</td><td>≈ 50 mA</td><td>≈ 50 mA</td></tr>
+    <tr><td>Une LED allumée (220 Ω)</td><td>≈ 14 mA</td><td>≈ 14 mA (une seule LED allumée à la fois)</td></tr>
+    <tr><td>Clavier</td><td>≈ 0 mA</td><td>≈ 1 mA</td></tr>
+    <tr><td>Servo SG90 à l'arrêt</td><td>≈ 10 mA</td><td>—</td></tr>
+    <tr><td>Servo SG90 en mouvement</td><td>100 à 250 mA</td><td><b>≈ 650 à 750 mA si le bras est bloqué</b></td></tr>
+  </table>
+  <div class="box danger"><b class="t">Le risque</b>Si le servo force (bras bloqué, barrière trop lourde, démarrage brusque), il peut tirer plus que ce que l'USB fournit. La tension chute, l'<b>Arduino redémarre</b> et le PC peut <b>perdre le port COM</b> : ton application Qt verrait l'Arduino se déconnecter en pleine démo.</div>
+  <div class="box ok"><b class="t">La solution sûre avec TON matériel (rien à acheter)</b>
+  <ol style="margin:4px 0 0;padding-left:18px">
+    <li>Barrière <b>légère</b> : palonnier en plastique + bâtonnet ou carton, rien d'autre. Ne bloque jamais le bras avec les doigts.</li>
+    <li>Mouvement <b>doux</b> : le programme tourne de 1° toutes les 15 ms au lieu de sauter d'un coup → pas de pic de courant.</li>
+    <li><code>detach()</code> après chaque mouvement : le servo arrête de « tenir » sa position et ne consomme presque plus.</li>
+    <li>Une seule LED allumée à la fois.</li>
+    <li>Servo branché sur le <b>5 V</b> (jamais sur 3.3 V, jamais sur une broche D…), PC branché sur secteur pendant la démo, câble USB branché <b>directement</b> sur le PC (pas de hub).</li>
+  </ol></div>
+  <div class="box info"><b class="t">Seulement si le test 4 montre des redémarrages (le message « DEMARRAGE » réapparaît quand le servo bouge)</b>
+  Deux achats possibles, à quelques dinars, et <u>pourquoi</u> :<br>
+  • un <b>condensateur électrolytique 470 µF / 10 V</b> entre rail + et rail − (patte « − » du condensateur sur le rail −) : il sert de petit réservoir qui absorbe les pics du servo ;<br>
+  • ou un <b>bloc de 4 piles AA</b> (≈ 6 V) pour alimenter <u>uniquement</u> le servo : fil rouge du servo sur le + des piles, et le − des piles relié au GND de l'Arduino (<b>masse commune obligatoire</b>, sinon le signal orange n'a pas de référence et le servo tremble).<br>
+  Avec une barrière légère et le mouvement doux, en pratique ce n'est presque jamais nécessaire.</div>
+
+  <h2 style="margin-top:14px">Étape 2c – Choix des broches (et vérification des conflits)</h2>
+  <table>
+    <tr><th>Composant</th><th>Broche du composant</th><th>Broche Arduino</th><th>Passe par la breadboard ?</th></tr>
+    <tr><td rowspan="8">Clavier 4×4</td><td>1 = R1 (ligne 1 : 1 2 3 A)</td><td><b>D9</b></td><td rowspan="8">Non, câble direct</td></tr>
+    <tr><td>2 = R2 (ligne 2 : 4 5 6 B)</td><td><b>D8</b></td></tr>
+    <tr><td>3 = R3 (ligne 3 : 7 8 9 C)</td><td><b>D7</b></td></tr>
+    <tr><td>4 = R4 (ligne 4 : * 0 # D)</td><td><b>D6</b></td></tr>
+    <tr><td>5 = C1 (colonne 1 : 1 4 7 *)</td><td><b>D5</b></td></tr>
+    <tr><td>6 = C2 (colonne 2 : 2 5 8 0)</td><td><b>D4</b></td></tr>
+    <tr><td>7 = C3 (colonne 3 : 3 6 9 #)</td><td><b>D3</b></td></tr>
+    <tr><td>8 = C4 (colonne 4 : A B C D)</td><td><b>D2</b></td></tr>
+    <tr><td>Servo SG90</td><td>Orange (signal) / Rouge / Marron</td><td><b>D10</b> / 5V / GND</td><td>Rouge et marron : oui (rails)</td></tr>
+    <tr><td>LED verte</td><td>Anode via R1</td><td><b>D11</b></td><td>Oui (lignes 5-6)</td></tr>
+    <tr><td>LED rouge</td><td>Anode via R2</td><td><b>D12</b></td><td>Oui (lignes 10-11)</td></tr>
+    <tr><td>Alimentation</td><td>Rails + et −</td><td><b>5V</b> et <b>GND</b> (bloc POWER)</td><td>Oui (rail gauche)</td></tr>
+  </table>
+  <div class="box ok"><b class="t">Vérification : aucun conflit</b>
+  • <b>D0 et D1</b> restent libres : ce sont les fils RX/TX du port USB. Si on y branchait quelque chose, la communication avec Qt et le téléversement ne marcheraient plus.<br>
+  • Chaque broche n'est utilisée qu'<b>une fois</b> : D2–D9 clavier, D10 servo, D11 verte, D12 rouge. D13 et A0–A5 restent libres.<br>
+  • La bibliothèque <code>Servo</code> utilise le Timer1, ce qui empêche <code>analogWrite()</code> sur D9 et D10. On n'utilise pas <code>analogWrite()</code>, et D9 sert au clavier en simple lecture numérique → <b>aucun problème</b>.<br>
+  • Toutes les masses (Arduino, LED, servo) sont reliées au <b>même</b> rail − : masse commune ✔.</div>
+</div>
+
+<!-- ============================ SCHÉMA GLOBAL ============================ -->
+<div class="page">
+  <h2>Étape 2d – Schéma de câblage global</h2>
+  <figure><svg id="global" width="700" height="790" viewBox="0 0 700 790"></svg>
+  <figcaption>Figure 6 – Montage complet avec exactement ton matériel. Les traits épais sont les câbles Dupont ; le point au bout indique le trou où l'enfoncer.</figcaption></figure>
+</div>
+
+<div class="page">
+  <h3>Zoom sur la zone des LED (lignes 1 à 13)</h3>
+  <figure><svg id="zoom" width="640" height="420" viewBox="210 40 330 215"></svg>
+  <figcaption>Figure 7 – Agrandissement : chaque point = un trou précis de la breadboard.</figcaption></figure>
+  <h3>Le trajet du courant dans chaque circuit (à savoir expliquer !)</h3>
+  <table>
+    <tr><th style="width:18%">Circuit</th><th>Chemin, trou par trou</th></tr>
+    <tr><td>LED verte</td><td><b>D11</b> → fil → <code>a5</code> → lamelle de la ligne 5 → <code>e5</code> → patte longue → LED verte → patte courte → <code>e6</code> → lamelle de la ligne 6 → <code>a6</code> → résistance R1 → <b>rail −</b> → fil noir → <b>GND</b> Arduino.</td></tr>
+    <tr><td>LED rouge</td><td><b>D12</b> → fil → <code>a10</code> → ligne 10 → <code>e10</code> → patte longue → LED rouge → patte courte → <code>e11</code> → ligne 11 → <code>a11</code> → résistance R2 → <b>rail −</b> → <b>GND</b>.</td></tr>
+    <tr><td>Servo (énergie)</td><td><b>5V</b> Arduino → fil rouge → <b>rail +</b> → fil → fil rouge du servo → moteur → fil marron du servo → fil → <b>rail −</b> → <b>GND</b>.</td></tr>
+    <tr><td>Servo (ordre)</td><td><b>D10</b> → fil → fil orange du servo. C'est un signal (impulsions de 1 à 2 ms) : il ne transporte presque pas de courant.</td></tr>
+    <tr><td>Clavier</td><td>L'Arduino met une ligne (D9…D6) à 0 V, puis lit les colonnes (D5…D2). Si une colonne passe à 0 V, la touche au croisement est appuyée.</td></tr>
+  </table>
+  <div class="box info"><b class="t">Pourquoi la résistance est côté « − » ?</b>Dans un circuit en série, le courant est le même partout : la résistance protège la LED qu'elle soit avant ou après. La placer entre la LED et le rail − évite un câble supplémentaire.</div>
+</div>
+
+<!-- ============================ TROU PAR TROU ============================ -->
+<div class="page">
+  <h2>Étape 2e – Montage trou par trou (USB débranché !)</h2>
+  <p>Coche chaque case quand c'est fait. Enfonce bien chaque fil (environ 5 mm) : un fil qui « flotte » est la panne n°1 des débutants.</p>
+  <h3>A. Alimentation de la breadboard</h3>
+  <table>
+    <tr><th>✓</th><th>#</th><th>Quoi</th><th>Côté Arduino</th><th>Côté breadboard</th></tr>
+    <tr><td class="chk">☐</td><td>1</td><td>Câble <b style="color:#d32f2f">rouge</b></td><td><b>5V</b> (bloc « POWER », entre 3.3V et GND)</td><td>Rail gauche <b>+</b> (colonne contre la ligne rouge), au niveau de la ligne <b>2</b></td></tr>
+    <tr><td class="chk">☐</td><td>2</td><td>Câble <b>noir</b></td><td><b>GND</b> (bloc « POWER », juste à côté de 5V)</td><td>Rail gauche <b>−</b> (colonne contre la ligne bleue), au niveau de la ligne <b>4</b></td></tr>
+  </table>
+  <h3>B. LED verte (départ autorisé)</h3>
+  <table>
+    <tr><th>✓</th><th>#</th><th>Quoi</th><th>Patte / extrémité 1</th><th>Patte / extrémité 2</th></tr>
+    <tr><td class="chk">☐</td><td>3</td><td>LED <b style="color:#2e8b47">verte</b></td><td>Patte <b>longue (+)</b> → <code>e5</code></td><td>Patte <b>courte (−)</b> → <code>e6</code></td></tr>
+    <tr><td class="chk">☐</td><td>4</td><td>Résistance R1</td><td>Une patte → <code>a6</code></td><td>Autre patte → rail <b>−</b>, niveau ligne 7 (plie les pattes en « U »)</td></tr>
+    <tr><td class="chk">☐</td><td>5</td><td>Câble vert</td><td>Arduino <b>D11</b> (marqué « ~11 »)</td><td><code>a5</code></td></tr>
+  </table>
+  <h3>C. LED rouge (départ refusé)</h3>
+  <table>
+    <tr><th>✓</th><th>#</th><th>Quoi</th><th>Patte / extrémité 1</th><th>Patte / extrémité 2</th></tr>
+    <tr><td class="chk">☐</td><td>6</td><td>LED <b style="color:#d32f2f">rouge</b></td><td>Patte <b>longue (+)</b> → <code>e10</code></td><td>Patte <b>courte (−)</b> → <code>e11</code></td></tr>
+    <tr><td class="chk">☐</td><td>7</td><td>Résistance R2</td><td>Une patte → <code>a11</code></td><td>Autre patte → rail <b>−</b>, niveau ligne 12</td></tr>
+    <tr><td class="chk">☐</td><td>8</td><td>Câble jaune</td><td>Arduino <b>D12</b></td><td><code>a10</code></td></tr>
+  </table>
+  <h3>D. Servomoteur SG90 (barrière)</h3>
+  <table>
+    <tr><th>✓</th><th>#</th><th>Quoi</th><th>Côté servo</th><th>Arrivée</th></tr>
+    <tr><td class="chk">☐</td><td>9</td><td>Câble orange</td><td>Trou du fil <b>orange</b> du connecteur</td><td>Arduino <b>D10</b> (marqué « ~10 »)</td></tr>
+    <tr><td class="chk">☐</td><td>10</td><td>Câble rouge</td><td>Trou du fil <b>rouge</b> (au milieu)</td><td>Rail gauche <b>+</b>, niveau ligne <b>30</b></td></tr>
+    <tr><td class="chk">☐</td><td>11</td><td>Câble noir/marron</td><td>Trou du fil <b>marron</b></td><td>Rail gauche <b>−</b>, niveau ligne <b>30</b></td></tr>
+  </table>
+  <h3>E. Clavier 4×4 (8 câbles directs, sans breadboard)</h3>
+  <table>
+    <tr><th>✓</th><th>#</th><th>Broche clavier (de gauche à droite)</th><th>Arduino</th><th>✓</th><th>#</th><th>Broche clavier</th><th>Arduino</th></tr>
+    <tr><td class="chk">☐</td><td>12</td><td>1 (R1)</td><td><b>D9</b></td><td class="chk">☐</td><td>16</td><td>5 (C1)</td><td><b>D5</b></td></tr>
+    <tr><td class="chk">☐</td><td>13</td><td>2 (R2)</td><td><b>D8</b></td><td class="chk">☐</td><td>17</td><td>6 (C2)</td><td><b>D4</b></td></tr>
+    <tr><td class="chk">☐</td><td>14</td><td>3 (R3)</td><td><b>D7</b></td><td class="chk">☐</td><td>18</td><td>7 (C3)</td><td><b>D3</b></td></tr>
+    <tr><td class="chk">☐</td><td>15</td><td>4 (R4)</td><td><b>D6</b></td><td class="chk">☐</td><td>19</td><td>8 (C4)</td><td><b>D2</b></td></tr>
+  </table>
+  <div class="box warn"><b class="t">Vérification finale avant de brancher l'USB</b>
+  ☐ Rien n'est branché sur D0 ni D1. &nbsp; ☐ Le 5V et le GND ne sont pas inversés. &nbsp; ☐ Aucune patte de LED ou de résistance ne touche une autre patte nue. &nbsp; ☐ Les pattes longues des LED sont en <code>e5</code> et <code>e10</code>. &nbsp; ☐ Aucun fil du servo sur 3.3V ou VIN.</div>
+</div>
+
+<!-- ============================ ÉTAPE 3 ============================ -->
+<div class="page">
+  <h2>Étape 3 – Installer et configurer Arduino IDE</h2>
+  <div class="step"><div class="num">1</div><div class="c"><b>Télécharger</b> : va sur <code>arduino.cc/en/software</code> → « Arduino IDE 2.x » → <b>Windows Win 10 and newer, 64 bits</b>. Clique « Just download » (le don est facultatif).</div></div>
+  <div class="step"><div class="num">2</div><div class="c"><b>Installer</b> : lance le fichier, accepte, garde les options par défaut. Quand Windows demande d'installer des <b>pilotes</b> (« Arduino USB Driver »…), réponds <b>Installer</b> à chaque fois.</div></div>
+  <div class="step"><div class="num">3</div><div class="c"><b>Brancher l'Arduino</b> au PC avec le câble USB. La LED <b>ON</b> verte de la carte s'allume.</div></div>
+  <div class="step"><div class="num">4</div><div class="c"><b>Choisir la carte</b> : menu <b>Outils → Carte → Arduino AVR Boards → Arduino Uno</b>.</div></div>
+  <div class="step"><div class="num">5</div><div class="c"><b>Choisir le port</b> : menu <b>Outils → Port →</b> <code>COMx (Arduino Uno)</code>. Note ce numéro (ex. COM3) : <b>Qt utilisera le même</b>.<br>
+  <small>Le port n'apparaît pas ? Ouvre le <b>Gestionnaire de périphériques</b> Windows (clic droit sur Démarrer) → « Ports (COM et LPT) ». Débranche/rebranche : la ligne qui apparaît est ton Arduino. Si tu vois « USB-SERIAL CH340 » avec un point d'exclamation, il faut le pilote CH340 (cartes clones). Essaie aussi un autre câble USB : certains câbles ne font que la charge.</small></div></div>
+  <div class="step"><div class="num">6</div><div class="c"><b>Installer la bibliothèque du clavier</b> : menu <b>Outils → Gérer les bibliothèques…</b> (ou l'icône « livres » à gauche). Tape <code>Keypad</code>. Choisis <b>« Keypad » by Mark Stanley, Alexander Brevig</b> → <b>Installer</b>.<br>
+  La bibliothèque <code>Servo</code> est déjà incluse dans l'IDE (vérifie en tapant « Servo » : « Servo by Michael Margolis, Arduino » doit indiquer <i>INSTALLED</i>).</div></div>
+  <div class="step"><div class="num">7</div><div class="c"><b>Test 0 – la carte fonctionne ?</b> <b>Fichier → Exemples → 01.Basics → Blink</b>, puis clique la flèche <b>→ Téléverser</b>. En bas : « Téléversement terminé ». La petite LED <b>L</b> de la carte clignote (1 s allumée / 1 s éteinte). ✔ Ta carte, ton câble et ton port sont bons.</div></div>
+  <div class="step"><div class="num">8</div><div class="c"><b>Le Moniteur série</b> : <b>Outils → Moniteur série</b> (ou la loupe en haut à droite). Règle la vitesse en bas sur <b>9600 baud</b>. C'est la fenêtre où l'Arduino « écrit » (<code>Serial.println</code>).</div></div>
+  <div class="box danger"><b class="t">Règle très importante pour la suite (Qt)</b>Un port COM ne peut être ouvert que par <b>UN seul programme à la fois</b>. Quand ton application Qt devra parler à l'Arduino, il faudra <b>fermer le Moniteur série</b> de l'IDE. Et pour téléverser un nouveau programme, il faudra <b>fermer l'application Qt</b> (sinon : erreur « Access is denied » / « port busy »).</div>
+  <div class="box info"><b class="t">Ouvrir les croquis de test</b>Les 4 croquis sont dans ton projet : <code>FireStation/arduino/tests/</code>. Chaque croquis est dans un dossier qui porte son nom (obligatoire pour Arduino). Double-clique sur le fichier <code>.ino</code> ou utilise <b>Fichier → Ouvrir</b>.</div>
+</div>
+
+<!-- ============================ TESTS ============================ -->
+<div class="page">
+  <h2>Tests du montage – un composant à la fois</h2>
+  <p>On teste chaque partie <b>séparément</b> : si un test échoue, on sait exactement où chercher. Procédure pour chaque test : ouvrir le croquis → <b>Téléverser</b> → ouvrir le <b>Moniteur série</b> à 9600 → observer.</p>
+  <h3>Test 1 – Les deux LED (<code>test_01_leds</code>)</h3>
+  <script type="text/plain" class="code">
+// =====================================================================
+//  TEST 1 - Les deux LED (projet caserne, AA4)
+//  LED verte  -> broche D11 (via la ligne 5/6 de la breadboard + R1)
+//  LED rouge  -> broche D12 (via la ligne 10/11 de la breadboard + R2)
+//  Resultat attendu : verte 1 s, rouge 1 s, en boucle.
+// =====================================================================
+const int PIN_LED_VERTE = 11;   // broche qui alimente la LED verte
+const int PIN_LED_ROUGE = 12;   // broche qui alimente la LED rouge
+
+void setup() {
+  pinMode(PIN_LED_VERTE, OUTPUT);   // la broche D11 devient une SORTIE
+  pinMode(PIN_LED_ROUGE, OUTPUT);   // la broche D12 devient une SORTIE
+  Serial.begin(9600);               // ouvre la liaison USB a 9600 bauds
+  Serial.println("Test LEDs : verte puis rouge, en boucle");
+}
+
+void loop() {
+  digitalWrite(PIN_LED_VERTE, HIGH);  // 5 V sur D11 -> la verte s'allume
+  digitalWrite(PIN_LED_ROUGE, LOW);   // 0 V sur D12 -> la rouge s'eteint
+  Serial.println("VERTE allumee");
+  delay(1000);                        // attendre 1 seconde
+
+  digitalWrite(PIN_LED_VERTE, LOW);
+  digitalWrite(PIN_LED_ROUGE, HIGH);
+  Serial.println("ROUGE allumee");
+  delay(1000);
+}
+</script>
+  <div class="box ok"><b class="t">Résultat attendu</b>Verte 1 s, rouge 1 s, en boucle. Le Moniteur affiche « VERTE allumee » / « ROUGE allumee ».</div>
+  <div class="box warn"><b class="t">Ça ne marche pas ?</b>LED qui ne s'allume jamais → elle est sans doute à l'envers (inverse les pattes en <code>e5/e6</code> ou <code>e10/e11</code>) • vérifie que la résistance est bien dans la même ligne que la patte courte (ligne 6 ou 11) • vérifie le câble noir GND → rail −. Les deux LED s'allument en même temps → les fils D11/D12 sont dans la même ligne.</div>
+</div>
+
+<div class="page">
+  <h3>Test 2 – Le servomoteur (<code>test_02_servo</code>)</h3>
+  <script type="text/plain" class="code">
+// =====================================================================
+//  TEST 2 - Servomoteur SG90 = barriere (projet caserne, AA4)
+//  Fil orange (signal) -> D10 ; fil rouge -> rail + (5V) ; fil marron -> rail - (GND)
+//  Resultat attendu : la barriere s'ouvre doucement (0 -> 90 deg),
+//  reste ouverte 2 s, se referme doucement, attend 2 s, recommence.
+// =====================================================================
+#include <Servo.h>              // bibliotheque fournie avec l'IDE Arduino
+
+const int PIN_SERVO    = 10;    // fil orange du servo
+const int ANGLE_FERME  = 0;     // barriere baissee
+const int ANGLE_OUVERT = 90;    // barriere levee
+
+Servo barriere;                 // objet qui pilote le servomoteur
+
+// Deplace le servo degre par degre : mouvement doux = moins de courant d'un coup
+void deplacerDoucement(int depart, int arrivee) {
+  barriere.attach(PIN_SERVO);                   // on "branche" le signal
+  int pas = (arrivee > depart) ? 1 : -1;
+  for (int angle = depart; angle != arrivee + pas; angle += pas) {
+    barriere.write(angle);
+    delay(15);                                  // 15 ms par degre
+  }
+  delay(300);                                   // laisser finir le mouvement
+  barriere.detach();                            // on coupe le signal : le servo ne force plus
+}
+
+void setup() {
+  Serial.begin(9600);
+  barriere.attach(PIN_SERVO);
+  barriere.write(ANGLE_FERME);                  // position de depart : fermee
+  delay(500);
+  barriere.detach();
+  Serial.println("Test servo : ouverture / fermeture en boucle");
+}
+
+void loop() {
+  Serial.println("Ouverture...");
+  deplacerDoucement(ANGLE_FERME, ANGLE_OUVERT);
+  delay(2000);
+  Serial.println("Fermeture...");
+  deplacerDoucement(ANGLE_OUVERT, ANGLE_FERME);
+  delay(2000);
+}
+</script>
+  <div class="box ok"><b class="t">Résultat attendu</b>Le palonnier tourne doucement d'un quart de tour (0° → 90°), attend 2 s, revient, attend 2 s… Une fois en position « fermée » (0°), <b>remonte le palonnier sur l'axe</b> pour qu'il soit horizontal : c'est ta barrière baissée.</div>
+  <div class="box warn"><b class="t">Ça ne marche pas ?</b>Rien ne bouge → vérifie l'orange sur D10, le rouge sur rail +, le marron sur rail −, et le câble rouge 5V → rail +. • Le servo tremble → mauvaise masse (marron) ou fil mal enfoncé. • Si les LED marchaient mais pas le servo : rebranche le rouge et le marron du servo au niveau de la ligne 3 au lieu de 30 (au cas où ton rail serait coupé au milieu). • L'Arduino redémarre (texte de démarrage qui réapparaît) → voir l'étape 2b.</div>
+</div>
+
+<div class="page">
+  <h3>Test 3 – Le clavier (<code>test_03_clavier</code>)</h3>
+  <script type="text/plain" class="code">
+// =====================================================================
+//  TEST 3 - Clavier matriciel 4x4 (projet caserne, AA4)
+//  Broches du clavier 1..8 (de gauche a droite, clavier vu de face)
+//     1 2 3 4 = lignes R1..R4  -> D9 D8 D7 D6
+//     5 6 7 8 = colonnes C1..C4 -> D5 D4 D3 D2
+//  Bibliotheque : "Keypad" de Mark Stanley et Alexander Brevig
+//  Resultat attendu : chaque touche appuyee s'affiche dans le Moniteur serie.
+// =====================================================================
+#include <Keypad.h>
+
+const byte LIGNES   = 4;
+const byte COLONNES = 4;
+
+// Dessin du clavier, exactement comme il est imprime
+char touches[LIGNES][COLONNES] = {
+  {'1', '2', '3', 'A'},
+  {'4', '5', '6', 'B'},
+  {'7', '8', '9', 'C'},
+  {'*', '0', '#', 'D'}
+};
+
+byte brochesLignes[LIGNES]     = {9, 8, 7, 6};   // R1 R2 R3 R4
+byte brochesColonnes[COLONNES] = {5, 4, 3, 2};   // C1 C2 C3 C4
+
+Keypad clavier = Keypad(makeKeymap(touches), brochesLignes, brochesColonnes, LIGNES, COLONNES);
+
+void setup() {
+  Serial.begin(9600);
+  Serial.println("Test clavier : appuie sur les 16 touches une par une");
+}
+
+void loop() {
+  char t = clavier.getKey();        // renvoie 0 si aucune touche n'est appuyee
+  if (t) {
+    Serial.print("Touche : ");
+    Serial.println(t);
+  }
+}
+</script>
+  <div class="box ok"><b class="t">Résultat attendu</b>Chaque appui affiche la bonne touche : appuie sur les 16 touches dans l'ordre 1 2 3 A 4 5 6 B 7 8 9 C * 0 # D et vérifie qu'elles s'affichent dans le même ordre.</div>
+  <div class="box warn"><b class="t">Ça ne marche pas ?</b>
+  • <b>Rien ne s'affiche</b> : bibliothèque Keypad bien installée ? Moniteur à 9600 ? Câbles bien enfoncés dans le connecteur du clavier ?<br>
+  • <b>Une ligne entière muette</b> (ex. 4 5 6 B) → le fil de cette ligne (ici broche 2 → D8) est mal branché.<br>
+  • <b>Les touches sont « tournées »</b> (ex. appui sur 1 affiche D) → le connecteur est compté à l'envers : dans le code, inverse simplement les tableaux : <code>brochesLignes = {2, 3, 4, 5}</code> et <code>brochesColonnes = {6, 7, 8, 9}</code>. Note ce qui marche : on gardera la même chose dans le programme final.</div>
+  <h3>Test 4 – Tout ensemble, sans Qt (<code>test_04_tout_ensemble</code>)</h3>
+  <p>Ce test vérifie que les trois parties fonctionnent <b>en même temps</b> et que l'alimentation USB tient quand le servo bouge. Code complet dans <code>arduino/tests/test_04_tout_ensemble</code>.</p>
+  <table>
+    <tr><th>Action</th><th>Moniteur série</th><th>LED</th><th>Servo</th></tr>
+    <tr><td>Branchement / reset</td><td>« DEMARRAGE - A = autorise, B = refuse » (une seule fois)</td><td>éteintes</td><td>fermé (0°)</td></tr>
+    <tr><td>Touche <b>A</b></td><td>« Touche : A »</td><td>verte allumée</td><td>s'ouvre, 3 s, se referme</td></tr>
+    <tr><td>Touche <b>B</b></td><td>« Touche : B »</td><td>rouge 2 s</td><td>ne bouge pas</td></tr>
+    <tr><td>Touche 5</td><td>« Touche : 5 »</td><td>rien</td><td>rien</td></tr>
+  </table>
+  <div class="box danger"><b class="t">Point de contrôle alimentation</b>Si « DEMARRAGE » réapparaît pendant que la barrière bouge, l'USB ne suffit pas : allège la barrière, vérifie que rien ne bloque le bras, puis si besoin applique la solution « condensateur » ou « piles » de l'étape 2b.</div>
+</div>
+
+<!-- ============================ CONFIRMATION ============================ -->
+<div class="page">
+  <h2>Avant de passer à l'étape 4 : ce que tu dois me confirmer</h2>
+  <table>
+    <tr><th>✓</th><th>Point à vérifier</th><th>Ta réponse</th></tr>
+    <tr><td class="chk">☐</td><td>Test 0 (Blink) : la LED L clignote</td><td></td></tr>
+    <tr><td class="chk">☐</td><td>Numéro du port COM de l'Arduino</td><td>COM___</td></tr>
+    <tr><td class="chk">☐</td><td>Test 1 : les deux LED s'allument à tour de rôle</td><td></td></tr>
+    <tr><td class="chk">☐</td><td>Test 2 : la barrière s'ouvre et se ferme doucement</td><td></td></tr>
+    <tr><td class="chk">☐</td><td>Test 3 : les 16 touches s'affichent correctement (sinon : quels tableaux de broches marchent)</td><td></td></tr>
+    <tr><td class="chk">☐</td><td>Test 4 : pas de redémarrage quand le servo bouge</td><td></td></tr>
+    <tr><td class="chk">☐</td><td>Couleur des anneaux de tes résistances</td><td></td></tr>
+  </table>
+  <h3>La suite du parcours</h3>
+  <table>
+    <tr><th>Étape</th><th>Contenu</th></tr>
+    <tr><td>4</td><td>Programme Arduino final IN + OUT : saisie de l'ID, <code>*</code> efface, <code>#</code> valide, envoi <code>ID:…</code>, attente de la réponse avec délai maximum, LED + barrière, gestion des erreurs (ID vide, trop long, pas de réponse). Expliqué ligne par ligne.</td></tr>
+    <tr><td>5</td><td>Communication Qt : ajout de <code>serialport</code> dans <code>FireStation.pro</code>, nouvelle classe de liaison Arduino (QSerialPort), détection automatique du port COM.</td></tr>
+    <tr><td>6</td><td>Intégration Oracle dans ton module <b>Interventions</b> existant (tables <code>INTERVENTION</code> et <code>PARTICIPER</code> déjà repérées dans ton code), mise à jour du statut sans départ en double, panneau « Barrière / Arduino » dans l'interface.</td></tr>
+    <tr><td>7–8</td><td>Tests complets (8 scénarios) et préparation de la soutenance AA4 : démonstration, questions du professeur, erreurs à éviter.</td></tr>
+  </table>
+  <div class="box info"><b class="t">Mini-lexique à retenir dès maintenant</b>
+  <b>Broche numérique</b> : vaut 0 V (LOW) ou 5 V (HIGH). • <b>Anode/cathode</b> : + / − d'une LED. • <b>GND</b> : la masse, référence 0 V commune à tout le montage. • <b>PWM</b> : signal en impulsions ; pour un servo, la durée de l'impulsion (1 à 2 ms toutes les 20 ms) fixe l'angle. • <b>Matrice / balayage</b> : 16 touches lues avec 8 fils. • <b>Pull-up interne</b> : résistance dans l'Arduino qui tient une entrée à 5 V tant que rien ne la tire à 0 V. • <b>Liaison série</b> : envoi de texte caractère par caractère sur l'USB, à 9600 bauds (bits par seconde). • <b>Port COM</b> : le « nom » de la liaison série sous Windows.</div>
+</div>
+
+<script>
+// ---------- utilitaires SVG ----------
+function el(tag, a, inner) { let s = '<' + tag; for (const k in a) s += ' ' + k + '="' + a[k] + '"'; return s + (inner !== undefined ? '>' + inner + '</' + tag + '>' : '/>'); }
+function txt(x, y, t, o) { o = o || {}; return el('text', Object.assign({x: x, y: y, 'font-size': o.size || 11, 'font-family': 'Segoe UI, Arial', fill: o.fill || '#1d2330', 'text-anchor': o.anchor || 'start', 'font-weight': o.weight || 'normal'}, o.extra || {}), t); }
+function wire(pts, color, dotStart) {
+  const p = pts.map(q => q.join(',')).join(' ');
+  let s = el('polyline', {points: p, fill: 'none', stroke: '#fff', 'stroke-width': 7, 'stroke-linejoin': 'round', 'stroke-linecap': 'round'});
+  s += el('polyline', {points: p, fill: 'none', stroke: color, 'stroke-width': 4, 'stroke-linejoin': 'round', 'stroke-linecap': 'round'});
+  const e = pts[pts.length - 1];
+  s += el('circle', {cx: e[0], cy: e[1], r: 4.5, fill: color, stroke: '#000', 'stroke-width': 1});
+  if (dotStart) { const b = pts[0]; s += el('circle', {cx: b[0], cy: b[1], r: 4.5, fill: color, stroke: '#000', 'stroke-width': 1}); }
+  return s;
+}
+function resistor(x1, y1, x2, y2, label) {
+  const mx = (x1 + x2) / 2, my = (y1 + y2) / 2, ang = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
+  let s = el('line', {x1: x1, y1: y1, x2: x2, y2: y2, stroke: '#888', 'stroke-width': 2});
+  let body = el('rect', {x: -12, y: -5, width: 24, height: 10, rx: 4, fill: '#5aa9e6', stroke: '#2c5d85'});
+  [-7, -3, 1, 5].forEach((dx, i) => body += el('rect', {x: dx, y: -5, width: 2, height: 10, fill: ['#d32f2f', '#d32f2f', '#000', '#000'][i]}));
+  body += el('rect', {x: 9, y: -5, width: 2, height: 10, fill: '#7b4a1e'});
+  s += el('g', {transform: 'translate(' + mx + ',' + my + ') rotate(' + ang + ')'}, body);
+  s += el('circle', {cx: x1, cy: y1, r: 3, fill: '#888'}) + el('circle', {cx: x2, cy: y2, r: 3, fill: '#888'});
+  if (label) s += txt(mx - 22, my + 4, label, {size: 9, weight: 700, anchor: 'end'});
+  return s;
+}
+function led(xa, ya, xk, yk, color, label) {
+  const cx = xa + 30, cy = (ya + yk) / 2;
+  let s = el('line', {x1: xa, y1: ya, x2: cx - 8, y2: cy - 4, stroke: '#999', 'stroke-width': 2.2});
+  s += el('line', {x1: xk, y1: yk, x2: cx - 8, y2: cy + 4, stroke: '#999', 'stroke-width': 2.2});
+  s += el('circle', {cx: cx, cy: cy, r: 10, fill: color, stroke: '#333', 'stroke-width': 1.2, 'fill-opacity': 0.92});
+  s += el('circle', {cx: cx - 3, cy: cy - 3, r: 3, fill: '#fff', 'fill-opacity': 0.6});
+  s += el('circle', {cx: xa, cy: ya, r: 3, fill: '#999'}) + el('circle', {cx: xk, cy: yk, r: 3, fill: '#999'});
+  s += txt(xa - 3, ya - 5, '+', {size: 10, weight: 700, fill: '#c62828', anchor: 'end'});
+  if (label) s += el('rect', {x: cx + 14, y: cy - 9, width: label.length * 6.2 + 8, height: 16, fill: '#fff', stroke: color, rx: 3}) + txt(cx + 18, cy + 3, label, {size: 10, weight: 700});
+  return s;
+}
+// breadboard 30 lignes ; origine (bx,by), pas 18
+function board(bx, by, strips) {
+  const S = 18, xs = {P: 18, N: 38, a: 78, b: 96, c: 114, d: 132, e: 150, f: 198, g: 216, h: 234, i: 252, j: 270, P2: 312, N2: 332};
+  const X = c => bx + xs[c], Y = r => by + r * S;
+  let s = el('rect', {x: bx, y: by, width: 350, height: 31 * S + 4, rx: 8, fill: '#f7f5ef', stroke: '#c9c4b5', 'stroke-width': 1.5});
+  s += el('rect', {x: bx + 165, y: by + 6, width: 18, height: 31 * S - 8, fill: '#e6e2d6'});
+  s += el('line', {x1: bx + 8, y1: Y(1) - 6, x2: bx + 8, y2: Y(30) + 6, stroke: '#d32f2f', 'stroke-width': 2});
+  s += el('line', {x1: bx + 48, y1: Y(1) - 6, x2: bx + 48, y2: Y(30) + 6, stroke: '#1565c0', 'stroke-width': 2});
+  s += el('line', {x1: bx + 302, y1: Y(1) - 6, x2: bx + 302, y2: Y(30) + 6, stroke: '#d32f2f', 'stroke-width': 2});
+  s += el('line', {x1: bx + 342, y1: Y(1) - 6, x2: bx + 342, y2: Y(30) + 6, stroke: '#1565c0', 'stroke-width': 2});
+  s += txt(X('P'), by + 12, '+', {size: 13, weight: 700, fill: '#d32f2f', anchor: 'middle'}) + txt(X('N'), by + 12, '−', {size: 13, weight: 700, fill: '#1565c0', anchor: 'middle'});
+  s += txt(X('P2'), by + 12, '+', {size: 13, weight: 700, fill: '#d32f2f', anchor: 'middle'}) + txt(X('N2'), by + 12, '−', {size: 13, weight: 700, fill: '#1565c0', anchor: 'middle'});
+  'abcdefghij'.split('').forEach(c => s += txt(X(c), by + 12, c, {size: 10, anchor: 'middle', fill: '#555'}));
+  if (strips) {
+    for (let r = 1; r <= 30; r++) {
+      const col = r % 2 ? '#f6c56b' : '#9fd39a';
+      s += el('rect', {x: X('a') - 7, y: Y(r) - 6, width: 86, height: 12, rx: 5, fill: col, 'fill-opacity': 0.55});
+      s += el('rect', {x: X('f') - 7, y: Y(r) - 6, width: 86, height: 12, rx: 5, fill: r % 2 ? '#c3a6e8' : '#8fd0e8', 'fill-opacity': 0.55});
+    }
+    [['P', '#ef9a9a'], ['N', '#90caf9'], ['P2', '#ef9a9a'], ['N2', '#90caf9']].forEach(([c, col]) => s += el('rect', {x: X(c) - 7, y: Y(1) - 7, width: 14, height: 30 * S - 4, rx: 6, fill: col, 'fill-opacity': 0.6}));
+  }
+  for (let r = 1; r <= 30; r++) {
+    s += txt(bx + 58, Y(r) + 3.5, r, {size: 8, anchor: 'middle', fill: '#777'});
+    s += txt(bx + 291, Y(r) + 3.5, r, {size: 8, anchor: 'middle', fill: '#777'});
+    ['P', 'N', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'P2', 'N2'].forEach(c => s += el('rect', {x: X(c) - 3, y: Y(r) - 3, width: 6, height: 6, fill: '#3b3b3b', rx: 1}));
+  }
+  return {svg: s, X: X, Y: Y};
+}
+function keypadDraw(x, y, w, h, pinXs) {
+  let s = el('rect', {x: x, y: y, width: w, height: h, rx: 8, fill: '#222', stroke: '#999'});
+  const keys = ['1', '2', '3', 'A', '4', '5', '6', 'B', '7', '8', '9', 'C', '*', '0', '#', 'D'];
+  const kw = (w - 50) / 4, kh = (h - 70) / 4;
+  keys.forEach((k, i) => { const cx = x + 14 + (i % 4) * (kw + 7), cy = y + 40 + Math.floor(i / 4) * (kh + 6); const red = 'ABCD*#'.includes(k);
+    s += el('rect', {x: cx, y: cy, width: kw, height: kh, rx: 4, fill: red ? '#d9534f' : '#3a8fd6'}) + txt(cx + kw / 2, cy + kh / 2 + 5, k, {size: 13, fill: '#fff', anchor: 'middle', weight: 700}); });
+  const names = ['R1', 'R2', 'R3', 'R4', 'C1', 'C2', 'C3', 'C4'];
+  s += el('rect', {x: pinXs[0] - 9, y: y - 14, width: pinXs[7] - pinXs[0] + 18, height: 14, fill: '#8b1e1e', rx: 2});
+  pinXs.forEach((px, i) => { s += el('rect', {x: px - 3, y: y - 11, width: 6, height: 8, fill: '#111'}); s += txt(px, y + 12, (i + 1), {size: 9, fill: '#fff', anchor: 'middle', weight: 700}); s += txt(px, y + 24, names[i], {size: 8, fill: '#ffd54f', anchor: 'middle'}); });
+  return s;
+}
+
+// ---------- Figure couverture ----------
+(function () {
+  let s = '';
+  const box = (x, y, w, h, fill, t1, t2) => el('rect', {x: x, y: y, width: w, height: h, rx: 10, fill: fill, stroke: '#0002'}) + txt(x + w / 2, y + h / 2 - (t2 ? 3 : -4), t1, {size: 13, weight: 700, fill: '#fff', anchor: 'middle'}) + (t2 ? txt(x + w / 2, y + h / 2 + 14, t2, {size: 10, fill: '#fff', anchor: 'middle'}) : '');
+  s += box(10, 80, 120, 60, '#3a8fd6', 'Clavier 4×4', 'IN : ID + #');
+  s += box(180, 80, 120, 60, '#0e6aa8', 'Arduino UNO', 'USB 9600 bauds');
+  s += box(350, 80, 120, 60, '#2e8b47', 'Application Qt', 'QSerialPort');
+  s += box(510, 80, 100, 60, '#b3261e', 'Oracle', '11g XE');
+  s += box(180, 175, 120, 50, '#e8930c', 'LED + SG90', 'OUT : barrière');
+  const ar = (x1, y1, x2, y2) => el('line', {x1: x1, y1: y1, x2: x2, y2: y2, stroke: '#333', 'stroke-width': 2.5, 'marker-end': 'url(#ah)'});
+  s = el('defs', {}, el('marker', {id: 'ah', markerWidth: 10, markerHeight: 10, refX: 8, refY: 3, orient: 'auto'}, el('path', {d: 'M0,0 L8,3 L0,6 z', fill: '#333'}))) + s;
+  s += ar(130, 110, 176, 110) + ar(300, 102, 346, 102) + ar(346, 120, 304, 120) + ar(470, 102, 506, 102) + ar(506, 120, 474, 120) + ar(240, 140, 240, 171);
+  s += txt(323, 96, 'ID:12', {size: 9, anchor: 'middle'}) + txt(323, 134, 'AUTORISE / REFUSE', {size: 9, anchor: 'middle'}) + txt(490, 96, 'SQL', {size: 9, anchor: 'middle'});
+  s += txt(310, 30, '« Après confirmation de l\'affectation, le camion quitte la caserne »', {size: 12, anchor: 'middle', fill: '#555', extra: {'font-style': 'italic'}});
+  document.getElementById('cover').innerHTML = s;
+})();
+
+// ---------- Figure 1 : architecture ----------
+(function () {
+  let s = el('defs', {}, el('marker', {id: 'a2', markerWidth: 10, markerHeight: 10, refX: 8, refY: 3, orient: 'auto'}, el('path', {d: 'M0,0 L8,3 L0,6 z', fill: '#333'})));
+  const box = (x, y, w, h, fill, lines) => { let r = el('rect', {x: x, y: y, width: w, height: h, rx: 10, fill: fill, stroke: '#0003'}); lines.forEach((l, i) => r += txt(x + w / 2, y + 22 + i * 15, l, {size: i ? 10 : 12.5, weight: i ? 'normal' : 700, fill: '#fff', anchor: 'middle'})); return r; };
+  // zones
+  s += el('rect', {x: 5, y: 5, width: 330, height: 320, rx: 12, fill: '#f3f7fb', stroke: '#9bb7d4', 'stroke-dasharray': '6 4'}) + txt(15, 24, 'Sur la table : système embarqué', {size: 11, weight: 700, fill: '#2f5d8a'});
+  s += el('rect', {x: 360, y: 5, width: 325, height: 320, rx: 12, fill: '#f4f9f4', stroke: '#9ccc9f', 'stroke-dasharray': '6 4'}) + txt(370, 24, 'Sur le PC : application de gestion', {size: 11, weight: 700, fill: '#2e7d32'});
+  s += box(20, 45, 130, 70, '#3a8fd6', ['Clavier 4×4', 'saisie ID, * efface', '# valide']);
+  s += box(190, 120, 130, 85, '#0e6aa8', ['Arduino UNO', 'lit le clavier', 'envoie / reçoit', 'commande LED+servo']);
+  s += box(20, 150, 130, 45, '#2e8b47', ['LED verte', 'autorisé']);
+  s += box(20, 205, 130, 45, '#c62828', ['LED rouge', 'refusé']);
+  s += box(20, 262, 130, 55, '#e8930c', ['Servo SG90', 'barrière 0° / 90°']);
+  s += box(400, 110, 140, 100, '#2e8b47', ['Application Qt', 'QSerialPort', 'module Interventions', 'décide + met à jour']);
+  s += box(565, 110, 110, 100, '#b3261e', ['Oracle 11g XE', 'INTERVENTION', 'PARTICIPER', '(via QODBC)']);
+  const ar = (pts, c) => el('polyline', {points: pts.map(p => p.join(',')).join(' '), fill: 'none', stroke: c || '#333', 'stroke-width': 2.4, 'marker-end': 'url(#a2)'});
+  const n = (x, y, k) => el('circle', {cx: x, cy: y, r: 10, fill: '#fff', stroke: '#b3261e', 'stroke-width': 2}) + txt(x, y + 4, k, {size: 11, weight: 700, fill: '#b3261e', anchor: 'middle'});
+  s += ar([[150, 80], [255, 80], [255, 116]]) + n(200, 80, 1);
+  s += ar([[320, 145], [396, 145]]) + n(358, 131, 2) + txt(358, 160, 'USB : ID:12', {size: 9, anchor: 'middle'});
+  s += ar([[540, 140], [561, 140]]) + n(551, 124, 3);
+  s += ar([[565, 175], [544, 175]]) + n(553, 190, 4);
+  s += el('path', {d: 'M 600 214 C 600 260, 470 260, 470 214', fill: 'none', stroke: '#b3261e', 'stroke-width': 2, 'stroke-dasharray': '4 3', 'marker-end': 'url(#a2)'}) + n(535, 252, 5) + txt(535, 280, 'UPDATE statut si autorisé', {size: 9, anchor: 'middle', fill: '#b3261e'});
+  s += ar([[396, 185], [324, 185]]) + n(358, 199, 6) + txt(358, 222, 'AUTORISE / REFUSE', {size: 9, anchor: 'middle'});
+  s += ar([[190, 170], [154, 170]]) + ar([[200, 205], [200, 227], [154, 227]]) + n(172, 157, 7);
+  s += ar([[255, 205], [255, 290], [154, 290]]) + n(270, 250, 8);
+  s += txt(190, 315, 'USB = alimentation 5 V + port COM', {size: 9.5, fill: '#2f5d8a'});
+  document.getElementById('archi').innerHTML = s;
+})();
+
+// ---------- Figure 2 : intérieur breadboard ----------
+(function () {
+  const b = board(0, 0, true);
+  document.getElementById('bbinside').innerHTML = el('g', {transform: 'scale(0.78)'}, b.svg);
+  document.getElementById('bbinside').setAttribute('height', 31 * 18 * 0.78 + 8);
+})();
+
+// ---------- Figure 3 : LED ----------
+(function () {
+  let s = el('path', {d: 'M120 20 a28 28 0 0 1 56 0 v45 h-56 z', fill: '#3fbf5f', stroke: '#2a7a3d', 'stroke-width': 1.5});
+  s += el('rect', {x: 114, y: 63, width: 68, height: 8, fill: '#3fbf5f', stroke: '#2a7a3d'});
+  s += el('line', {x1: 182, y1: 63, x2: 182, y2: 71, stroke: '#2a7a3d', 'stroke-width': 3});
+  s += el('line', {x1: 136, y1: 71, x2: 136, y2: 160, stroke: '#888', 'stroke-width': 3});
+  s += el('line', {x1: 162, y1: 71, x2: 162, y2: 130, stroke: '#888', 'stroke-width': 3});
+  s += txt(128, 150, 'patte LONGUE', {size: 11, anchor: 'end', weight: 700, fill: '#c62828'}) + txt(128, 164, '= anode (+) → broche', {size: 10, anchor: 'end'});
+  s += txt(170, 120, 'patte COURTE', {size: 11, weight: 700, fill: '#1565c0'}) + txt(170, 134, '= cathode (−) → GND', {size: 10});
+  s += txt(188, 70, '← côté plat = −', {size: 10});
+  document.getElementById('ledfig').innerHTML = s;
+})();
+
+// ---------- Figure 4 : résistance ----------
+(function () {
+  let s = el('line', {x1: 10, y1: 45, x2: 310, y2: 45, stroke: '#999', 'stroke-width': 3});
+  s += el('rect', {x: 90, y: 28, width: 140, height: 34, rx: 14, fill: '#5aa9e6', stroke: '#2c5d85'});
+  [['#d32f2f', 108, 'rouge 2'], ['#d32f2f', 128, 'rouge 2'], ['#111', 148, 'noir 0'], ['#111', 168, 'noir ×1'], ['#7b4a1e', 205, 'marron 1 %']].forEach(([c, x, l], i) => { s += el('rect', {x: x, y: 28, width: 9, height: 34, fill: c}); s += txt(x + 4, i % 2 ? 100 : 86, l, {size: 9, anchor: 'middle'}); s += el('line', {x1: x + 4, y1: 62, x2: x + 4, y2: i % 2 ? 90 : 76, stroke: '#aaa'}); });
+  s += txt(160, 18, '2 – 2 – 0 × 1 = 220 Ω', {size: 12, weight: 700, anchor: 'middle'});
+  document.getElementById('resfig').innerHTML = s;
+})();
+
+// ---------- Figure 5 : clavier ----------
+(function () {
+  const px = []; for (let i = 0; i < 8; i++) px.push(90 + i * 20);
+  let s = keypadDraw(70, 20, 200, 200, px);
+  document.getElementById('kpfig').innerHTML = el('g', {transform: 'translate(0,0) scale(0.95)'}, s);
+  // la nappe est en bas dans la réalité : on l'indique
+  document.getElementById('kpfig').innerHTML += txt(160, 228, '(sur le vrai clavier la nappe sort en bas ; même ordre 1→8 de gauche à droite)', {size: 8.5, anchor: 'middle', fill: '#555'});
+})();
+
+// ---------- Figure 6 : schéma global ----------
+function drawGlobal() {
+  const B = board(330, 30, false), X = B.X, Y = B.Y;
+  let s = B.svg;
+  // Arduino
+  s += el('rect', {x: 20, y: 40, width: 200, height: 420, rx: 10, fill: '#0e6aa8', stroke: '#083f66', 'stroke-width': 2});
+  s += el('rect', {x: 0, y: 300, width: 34, height: 60, rx: 3, fill: '#bfc5cc', stroke: '#777'}) + txt(17, 334, 'USB', {size: 10, anchor: 'middle', weight: 700});
+  s += txt(110, 255, 'ARDUINO', {size: 18, fill: '#fff', anchor: 'middle', weight: 700}) + txt(110, 276, 'UNO', {size: 16, fill: '#fff', anchor: 'middle', weight: 700});
+  s += txt(110, 380, '(D0 et D1 : rien !', {size: 10, fill: '#ffd54f', anchor: 'middle'}) + txt(110, 394, 'réservés à l\'USB)', {size: 10, fill: '#ffd54f', anchor: 'middle'});
+  const right = {'5V': 80, 'GND': 110, 'D11': 190, 'D12': 220, 'D10': 260};
+  for (const k in right) { s += el('rect', {x: 212, y: right[k] - 5, width: 14, height: 10, fill: '#111'}); s += txt(206, right[k] + 4, k, {size: 11, fill: '#fff', anchor: 'end', weight: 700}); }
+  s += txt(206, 62, 'POWER', {size: 8.5, fill: '#cfe3f5', anchor: 'end'}) + txt(206, 172, 'DIGITAL', {size: 8.5, fill: '#cfe3f5', anchor: 'end'});
+  const bottom = ['D9', 'D8', 'D7', 'D6', 'D5', 'D4', 'D3', 'D2'], bx = [];
+  bottom.forEach((k, i) => { const x = 40 + i * 24; bx.push(x); s += el('rect', {x: x - 5, y: 452, width: 10, height: 14, fill: '#111'}); s += txt(x, 446, k, {size: 9.5, fill: '#fff', anchor: 'middle', weight: 700}); });
+  // Clavier
+  s += keypadDraw(20, 590, 210, 190, bx);
+  const kc = ['#8e24aa', '#3949ab', '#00897b', '#7cb342', '#fdd835', '#fb8c00', '#6d4c41', '#546e7a'];
+  bx.forEach((x, i) => s += wire([[x, 466], [x, 578]], kc[i], true));
+  s += txt(262, 512, 'clavier', {size: 10, weight: 700}) + txt(262, 526, '→ D9…D2', {size: 10, weight: 700}) + txt(262, 540, '8 câbles', {size: 9.5}) + txt(262, 553, 'directs', {size: 9.5});
+  // Alimentation
+  s += wire([[226, 80], [300, 80], [300, Y(2)], [X('P'), Y(2)]], '#d32f2f');
+  s += wire([[226, 110], [312, 110], [312, Y(4)], [X('N'), Y(4)]], '#111');
+  // LED verte
+  s += wire([[226, 190], [290, 190], [290, Y(5)], [X('a'), Y(5)]], '#2e8b47');
+  s += led(X('e'), Y(5), X('e'), Y(6), '#3fbf5f', 'LED verte');
+  s += resistor(X('a'), Y(6), X('N'), Y(7), 'R1');
+  // LED rouge
+  s += wire([[226, 220], [280, 220], [280, Y(10)], [X('a'), Y(10)]], '#f2c100');
+  s += led(X('e'), Y(10), X('e'), Y(11), '#e53935', 'LED rouge');
+  s += resistor(X('a'), Y(11), X('N'), Y(12), 'R2');
+  // Servo
+  s += el('rect', {x: 330, y: 640, width: 150, height: 80, rx: 8, fill: '#3f6fd8', stroke: '#22448f', 'stroke-width': 2});
+  s += txt(420, 676, 'Servo SG90', {size: 13, fill: '#fff', anchor: 'middle', weight: 700}) + txt(420, 694, 'barrière', {size: 10.5, fill: '#fff', anchor: 'middle'});
+  s += el('circle', {cx: 455, cy: 660, r: 7, fill: '#fff'}) + el('rect', {x: 455, y: 656, width: 60, height: 8, rx: 4, fill: '#fff', stroke: '#999'});
+  s += wire([[X('P'), 640], [X('P'), Y(30)]], '#d32f2f', true);
+  s += wire([[X('N'), 640], [X('N'), Y(30)]], '#6b3e1f', true);
+  s += wire([[330, 700], [242, 700], [242, 260], [226, 260]], '#f39c12', true);
+  s += txt(342, 735, 'rouge → rail +   marron → rail −', {size: 10}) + txt(258, 715, 'orange → D10', {size: 10, weight: 700});
+  // Légendes breadboard
+  s += txt(X('N') - 30, 20, 'rail + / rail −', {size: 10, weight: 700});
+  return s;
+}
+document.getElementById('global').innerHTML = drawGlobal();
+document.getElementById('zoom').innerHTML = drawGlobal();
+
+// ---------- blocs de code ----------
+document.querySelectorAll('script.code').forEach(sc => { const pre = document.createElement('pre'); pre.textContent = sc.textContent.replace(/^\n/, ''); sc.parentNode.insertBefore(pre, sc); });
+</script>
+</body>
+</html>

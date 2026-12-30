@@ -1,0 +1,6 @@
+build*/
+*.user
+*.pro.user*
+.qtcreator/
+.qmake.stash
+oracle_net/
