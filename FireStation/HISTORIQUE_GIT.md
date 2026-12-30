@@ -17,3 +17,12 @@ git push -u origin integration-avec-arduino
 ```
 
 Les fichiers de compilation et les préférences locales de Qt Creator de l'archive ont été exclus.
+
+## Nettoyage de la branche
+
+```powershell
+git rm -r --cached -- . ':(exclude)FireStation'
+git add -- FireStation/HISTORIQUE_GIT.md
+git commit -m "Conserver uniquement FireStation"
+git push origin integration-avec-arduino
+```
