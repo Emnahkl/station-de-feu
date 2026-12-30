@@ -158,6 +158,9 @@ private:
     QLabel *m_lblRessourcesResume = nullptr;
     QCheckBox *m_chkLibres = nullptr;
     ItineraireWidget *m_itineraire = nullptr;     // frise du parcours (créé au premier affichage)
+    // Maquette capteur de flamme : état + historique + réglages
+    QLabel *m_lblMaquette = nullptr;
+    void creerMaquette();
     // Page « Barrière (Arduino) » (index 5 du QStackedWidget) – scénario AA4
     ArduinoBarriere *m_arduino = nullptr;
     QPushButton *m_btnBarriere = nullptr;

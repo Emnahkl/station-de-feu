@@ -2,6 +2,8 @@
 
 #include <QSerialPortInfo>
 
+#include "../../core/portsarduino.h"
+
 ArduinoBarriere::ArduinoBarriere(QObject *parent)
     : QObject(parent)
 {
@@ -15,29 +17,34 @@ ArduinoBarriere::ArduinoBarriere(QObject *parent)
             connecter();
     });
     m_reconnexion.start();
+
+    // Plusieurs Arduino possibles sur le PC : la carte ouverte doit envoyer « PRET » en moins de 6 s
+    m_verification.setSingleShot(true);
+    m_verification.setInterval(6000);
+    connect(&m_verification, &QTimer::timeout, this, [this]() {
+        if (m_port.isOpen() && !m_verifie) {
+            const QString nom = m_port.portName();
+            PortsArduino::identifier(nom, PortsArduino::Inconnue);
+            emit information(tr("%1 ne répond pas comme la barrière (pas de « PRET ») : autre port essayé.").arg(nom));
+            deconnecter();
+        }
+    });
 }
 
 ArduinoBarriere::~ArduinoBarriere()
 {
-    if (m_port.isOpen())
+    if (m_port.isOpen()) {
+        PortsArduino::rendre(m_port.portName(), PortsArduino::Barriere);
         m_port.close();
+    }
 }
 
 // -------------------------------------------------------------------- Détection du port COM
 QString ArduinoBarriere::chercherPort()
 {
-    const QList<QSerialPortInfo> ports = QSerialPortInfo::availablePorts();
-    for (const QSerialPortInfo &p : ports) {
-        const quint16 vid = p.hasVendorIdentifier() ? p.vendorIdentifier() : 0;
-        const bool arduino = vid == 0x2341 || vid == 0x2A03            // Arduino officiel
-                          || vid == 0x1A86                              // clones (puce CH340)
-                          || vid == 0x0403                              // puce FTDI
-                          || p.description().contains("Arduino", Qt::CaseInsensitive)
-                          || p.manufacturer().contains("Arduino", Qt::CaseInsensitive);
-        if (arduino)
-            return p.portName();
-    }
-    return QString();
+    // Arduino officiel, clone CH340, FTDI ou CP210x, en ignorant les cartes déjà reconnues
+    // comme la maquette flamme ou le lecteur RFID (elles peuvent être branchées sur le même PC)
+    return PortsArduino::prochainPort(PortsArduino::Barriere);
 }
 
 // -------------------------------------------------------------------- Connexion
@@ -77,6 +84,9 @@ void ArduinoBarriere::connecter()
     }
 
     // DTR actif : l'Arduino redémarre et envoie « PRET » quand il est prêt
+    PortsArduino::prendre(nom, PortsArduino::Barriere);
+    m_verifie = false;
+    m_verification.start();
     m_port.setDataTerminalReady(true);
     m_tampon.clear();
     m_derniereErreur.clear();
@@ -89,6 +99,9 @@ void ArduinoBarriere::deconnecter()
     if (!m_port.isOpen())
         return;
     const QString nom = m_port.portName();
+    m_verification.stop();
+    m_verifie = false;
+    PortsArduino::rendre(nom, PortsArduino::Barriere);
     m_port.close();
     m_tampon.clear();
     emit etatConnexion(false, nom);
@@ -120,6 +133,24 @@ void ArduinoBarriere::lireDonnees()
 
 void ArduinoBarriere::traiterLigne(const QString &ligne)
 {
+    // Quelle carte parle ? (maquette flamme, barrière ou lecteur RFID)
+    const PortsArduino::Carte carte = PortsArduino::carteDepuisLigne(ligne);
+    if (carte != PortsArduino::Inconnue) {
+        PortsArduino::identifier(m_port.portName(), carte);
+        if (carte != PortsArduino::Barriere) {
+            emit information(tr("%1 est la carte « %2 » : ce n'est pas la barrière, autre port essayé.")
+                                 .arg(m_port.portName(), PortsArduino::nom(carte)));
+            deconnecter();
+            return;
+        }
+        if (!m_verifie) {
+            m_verifie = true;
+            m_verification.stop();
+        }
+    }
+    if (!m_verifie)
+        return;
+
     if (ligne == "PRET") {
         emit saisieChangee(QString());
         emit information(tr("Arduino prêt : saisissez le numéro de l'intervention puis #."));

@@ -11,7 +11,7 @@
 #include <QTime>
 #include <QVector>
 
-// Entité « Intervention » (table INTERVENTION) avec ses CRUDs.
+// Entité « Intervention » (table INTERVENTIONS) avec ses CRUDs.
 class Intervention
 {
 public:
@@ -75,12 +75,12 @@ public:
     static bool supprimer(int id);           // Delete
     // « En attente » -> « En cours » (appelé quand une affectation est validée) ; sans effet sinon
     static bool demarrerSiEnAttente(int id);
-    // --- Scénario Arduino AA4 (départ du camion) ---
-    // Lit le statut (forme de l'application : « En cours »...) ; false si l'intervention n'existe pas
-    // ou en cas d'erreur Oracle (derniereErreur() non vide dans ce cas).
+    // Maquette capteur de flamme : passe l'intervention à « Terminée » (après pompage)
+    static bool terminer(int id);
+    // Barrière AA4 (départ du camion) :
+    //  lireStatut  : false si l'intervention n'existe pas (derniereErreur() vide) ou erreur Oracle
+    //  marquerDepart : « En cours » -> « Terminée », UNE seule fois (WHERE STATUT = « En cours »)
     static bool lireStatut(int id, QString *statut);
-    // « En cours » -> « Terminée » au départ du camion. Renvoie true seulement si UNE ligne a changé :
-    // une intervention déjà terminée n'est jamais mise à jour deux fois (pas de départ en double).
     static bool marquerDepart(int id);
     // Read : liste filtrée (gravité / statut / texte de recherche), vide = pas de filtre
     static QVector<Intervention> afficher(const QString &gravite = QString(),

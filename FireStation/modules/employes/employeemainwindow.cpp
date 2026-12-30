@@ -3,7 +3,6 @@
 
 #include <QActionGroup>
 #include <QDate>
-#include <QDialogButtonBox>
 #include <QDesktopServices>
 #include <QEvent>
 #include <QFileDialog>
@@ -23,8 +22,6 @@
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QRegularExpressionValidator>
-#include <QSerialPort>
-#include <QSerialPortInfo>
 #include <QScrollBar>
 #include <QStackedWidget>
 #include <QStatusBar>
@@ -35,6 +32,7 @@
 #include <QUrl>
 #include <algorithm>
 #include <utility>
+#include "lecteurrfid.h"
 #include <QCalendarWidget>
 #include <QCamera>
 #include <QCloseEvent>
@@ -45,7 +43,6 @@
 #include <QScrollArea>
 #include <QTextCharFormat>
 #include <QVBoxLayout>
-#include <QElapsedTimer>
 #include <cmath>
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 #include <QCameraDevice>
@@ -419,6 +416,22 @@ void EmployeeMainWindow::setupActionButtons()
     connect(ui->btnAjouterEmploye,    &QPushButton::clicked, this, [this] { openForm(Mode::Add); });
     connect(ui->btnSupprimerEmploye,  &QPushButton::clicked, this, [this] { openForm(Mode::Delete, selectedEmployeeId()); });
 
+    // 3e travail Arduino : badges RFID (présence et disponibilité des pompiers)
+    auto *btnBadges = new QPushButton(QString::fromUtf8("\xF0\x9F\x92\xB3  ") + "Badges RFID", this);
+    btnBadges->setObjectName("btnBadgesRfid");
+    btnBadges->setCursor(Qt::PointingHandCursor);
+    btnBadges->setToolTip("Lecteur de badges RFID : associer un badge à l'employé sélectionné, "
+                          "voir qui est présent et disponible");
+    btnBadges->setStyleSheet("#btnBadgesRfid { background:#b91c1c; color:white; border:none; border-radius:10px;"
+                             " padding:10px 16px; font-weight:700; font-size:13px; }"
+                             "#btnBadgesRfid:hover { background:#991b1b; }");
+    ui->actionLayout2->addWidget(btnBadges);
+    connect(btnBadges, &QPushButton::clicked, this, [this] {
+        auto *page = new PageBadgesRfid(selectedEmployeeId());
+        connect(page, &PageBadgesRfid::retour, this, [this] { hidePanel(); });
+        showPanel(page);
+    });
+
     // bascule entre le tableau personnalise et la vue SQL (QTableView + QSqlQueryModel)
     connect(ui->btnVueSql, &QPushButton::toggled, this, [this](bool on) {
         m_panel->setVisible(false);
@@ -682,67 +695,6 @@ void EmployeeMainWindow::onChoisirPhoto()
 
 void EmployeeMainWindow::openForm(Mode mode, int id)
 {
-    // L'assignation d'un planning est autorisée uniquement après validation RFID.
-    if (mode == Mode::Assign) {
-        QDialog scan(this);
-        scan.setWindowTitle("Vérification de la carte RFID");
-        auto *layout = new QVBoxLayout(&scan);
-        auto *ports = new QComboBox(&scan);
-        for (const QSerialPortInfo &info : QSerialPortInfo::availablePorts()) // Rechecrche des ports
-            ports->addItem(QString("%1 — %2").arg(info.portName(), info.description()), info.portName());
-        if (ports->count() == 0) {                                           // warning
-            QMessageBox::warning(this, "Lecteur RFID indisponible",
-                                 "Aucun port série détecté. Connectez l'Arduino puis réessayez.");
-            return;
-        }
-        layout->addWidget(new QLabel("Sélectionnez le port Arduino, puis présentez la carte autorisée au lecteur.")); // scan instructions
-        layout->addWidget(ports);
-        auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-        buttons->button(QDialogButtonBox::Ok)->setText("Démarrer le scan");
-        layout->addWidget(buttons);
-        connect(buttons, &QDialogButtonBox::accepted, &scan, &QDialog::accept);
-        connect(buttons, &QDialogButtonBox::rejected, &scan, &QDialog::reject);
-        if (scan.exec() != QDialog::Accepted) return;
-
-        const QString portName = ports->currentData().toString();
-        QSerialPort serial;
-        serial.setPortName(portName);
-        serial.setBaudRate(QSerialPort::Baud9600);// configuration du port série
-        serial.setDataBits(QSerialPort::Data8);
-        serial.setParity(QSerialPort::NoParity);
-        serial.setStopBits(QSerialPort::OneStop);
-        serial.setFlowControl(QSerialPort::NoFlowControl);
-        if (!serial.open(QIODevice::ReadOnly)) {  //
-            QMessageBox::critical(this, "Connexion RFID impossible",
-                                  "Impossible d'ouvrir le port sélectionné. Vérifiez qu'il n'est pas utilisé par le Moniteur Série.");
-            return;
-        }
-        QMessageBox::information(this, "Scan RFID", "Présentez maintenant la carte à l'Arduino.\nDélai : 30 secondes.");
-        QByteArray received; // waiting for arduino data
-        bool authorized = false;
-        bool denied = false;
-        QElapsedTimer timeout;
-        timeout.start();
-        while (timeout.elapsed() < 30000 && !authorized && !denied) {
-            if (!serial.waitForReadyRead(250)) continue; //
-            received += serial.readAll();
-            int newline;
-            while ((newline = received.indexOf('\n')) >= 0) { //
-                const QByteArray line = received.left(newline).trimmed();
-                received.remove(0, newline + 1);
-                if (line == "AUTHORIZED CARD") { authorized = true; break; } //
-                if (line == "UNAUTHORIZED CARD") { denied = true; break; }
-            }
-        }
-        serial.close();
-        if (!authorized) {
-            QMessageBox::warning(this, denied ? "Carte refusée" : "Délai dépassé",
-                                 denied ? "Carte non autorisée : l'employé ne peut pas être assigné."
-                                        : "Aucune carte autorisée reçue en 30 secondes. L'assignation est annulée.");
-            return;
-        }
-        QMessageBox::information(this, "Carte acceptée", "Carte autorisée. Vous pouvez maintenant assigner l'employé.");
-    }
     hidePanel();
     m_mode = mode;
     m_currentId = id;

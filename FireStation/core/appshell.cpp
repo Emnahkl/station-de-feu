@@ -5,6 +5,8 @@
 #include "../modules/equipements/equipementswindow.h"
 #include "../modules/vehicules/vehiclewindow.h"
 #include "../modules/interventions/gestioninterventions.h"
+#include "../modules/interventions/capteurflamme.h"
+#include "../modules/employes/lecteurrfid.h"
 #include "../modules/zones/zonemainwindow.h"
 #include "../modules/campagnes/campagneswindow.h"
 
@@ -145,6 +147,14 @@ AppShell::AppShell(const QString &infoBase, QWidget *parent)
 
     m_pages->addWidget(construireMenu());
     ouvrir(Menu);
+
+    // Maquette capteur de flamme (Arduino USB) : écoute permanente, l'alerte s'affiche
+    // quel que soit le module ouvert. Sans carte branchée, rien ne se passe.
+    new CapteurFlamme(this);
+    // Lecteur de badges RFID (3e Arduino) : l'écran LCD répond quel que soit le module ouvert.
+    // La barrière (2e Arduino) est gérée par le module Interventions.
+    // Chaque module ne garde que SA carte (bannière READY / PRET / RFID_PRET), voir core/portsarduino.
+    new LecteurRfid(this);
 }
 
 QFrame *AppShell::construireSidebar()

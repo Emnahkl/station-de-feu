@@ -151,7 +151,7 @@ constexpr double kOvalRx = 0.19;      // demi-largeur de l'ovale (fraction de la
 constexpr double kOvalRy = 0.38;      // demi-hauteur de l'ovale (fraction de la hauteur)
 constexpr int    kW = 16;
 constexpr int    kH = 20;
-constexpr double kThreshold = 0.6;   // similarite minimale pour accepter un visage (a ajuster si besoin)
+constexpr double kThreshold = 0.4;   // similarite minimale pour accepter un visage (a ajuster si besoin)
 constexpr double kMarge = 0.02;       // ecart minimal entre les 2 meilleurs visages (sans nom d'utilisateur)
 
 // Presence d'un visage dans l'ovale : couleur de peau + relief des traits

@@ -1,6 +1,5 @@
 #include "affectation.h"
-#include "vehicule.h"
-#include "equipement.h"   // Vehicule::table() : VEHICULE ou VEHICULES selon la base commune
+#include "vehicule.h"   // Vehicule::table() : VEHICULE ou VEHICULES selon la base commune
 
 #include <QDate>
 #include <QDebug>
@@ -120,21 +119,124 @@ int rangGravite(const QString &g)
     return 1;
 }
 
+// Table des interventions : INTERVENTION (utilisée par tout le module) ; INTERVENTIONS seulement
+// si elle n'existe pas. Le statut terminé est comparé sans accent ni majuscule (« termine »,
+// « Terminée »...) : LOWER(I.STATUT) NOT LIKE 'termin%'.
+QString tableInterventions()
+{
+    static QString choisi;
+    if (!choisi.isEmpty())
+        return choisi;
+    QSqlQuery q;
+    q.prepare("SELECT COUNT(*) FROM USER_TABLES WHERE TABLE_NAME = 'INTERVENTION'");
+    choisi = (q.exec() && q.next() && q.value(0).toInt() > 0) ? QStringLiteral("INTERVENTION")
+                                                              : QStringLiteral("INTERVENTIONS");
+    return choisi;
+}
+
+QString sqlI(QString sql)
+{
+    sql.replace(QLatin1String("INTERVENTIONS I"), tableInterventions() + QLatin1String(" I"));
+    if (tableInterventions() == QLatin1String("INTERVENTION"))      // la date y est dans DATE_HEURE
+        sql.replace(QLatin1String("I.DATE_INTERVENTION"), QLatin1String("I.DATE_HEURE"));
+    return sql;
+}
+
 // Ressource occupée par une AUTRE intervention non terminée (sert au plan B : on ne l'affecte pas
 // automatiquement, on la propose seulement si cette autre intervention est moins grave).
 QSet<QString> chaines(const QString &sql, int idIntervention)
 {
     QSet<QString> s;
     QSqlQuery q;
-    q.prepare(sql);
+    q.prepare(sqlI(sql));
     q.bindValue(":id", idIntervention);
-    q.bindValue(":t", QString("Terminée"));
     if (executer(q))
         while (q.next())
             s.insert(q.value(0).toString());
     return s;
 }
 
+
+// Table des employés de la base commune : EMPLOYES (script SafeStation, NOM_PRENOM) ou EMPLOYE
+// (module Employés, NOM + PRENOM). On utilise celle qui existe, et si les deux existent celle qui
+// contient le plus d'employés.
+struct SchemaEmploye {
+    QString table;
+    bool    nomComplet = true;     // true : colonne NOM_PRENOM ; false : NOM + PRENOM
+    // expression SQL du nom complet, préfixée par l'alias de table si besoin (« E. »)
+    QString nom(const QString &alias = QString()) const {
+        const QString p = alias.isEmpty() ? QString() : alias + ".";
+        return nomComplet ? p + "NOM_PRENOM" : "(" + p + "NOM || ' ' || " + p + "PRENOM)";
+    }
+};
+
+SchemaEmploye schemaEmploye()
+{
+    static SchemaEmploye choisi;
+    static QString pourConnexion;
+    const QSqlDatabase db = QSqlDatabase::database();
+    const QString cle = db.databaseName() + QLatin1Char('|') + db.userName();
+    if (!choisi.table.isEmpty() && pourConnexion == cle)
+        return choisi;
+
+    auto colonne = [](const QString &table, const QString &col) {
+        QSqlQuery q;
+        q.prepare("SELECT COUNT(*) FROM USER_TAB_COLUMNS WHERE TABLE_NAME = :t AND COLUMN_NAME = :c");
+        q.bindValue(":t", table);
+        q.bindValue(":c", col);
+        return q.exec() && q.next() && q.value(0).toInt() > 0;
+    };
+    const QString candidats[2] = { "EMPLOYES", "EMPLOYE" };
+    int meilleur = -1;
+    SchemaEmploye res;
+    for (int i = 0; i < 2; ++i) {
+        const bool ok = (i == 0) ? colonne(candidats[i], "NOM_PRENOM")
+                                 : (colonne(candidats[i], "NOM") && colonne(candidats[i], "PRENOM"));
+        if (!ok || !colonne(candidats[i], "ID_EMPLOYE"))
+            continue;
+        QSqlQuery q;
+        const int n = (q.exec("SELECT COUNT(*) FROM " + candidats[i]) && q.next()) ? q.value(0).toInt() : 0;
+        if (n > meilleur) { meilleur = n; res.table = candidats[i]; res.nomComplet = (i == 0); }
+    }
+    if (res.table.isEmpty()) { res.table = "EMPLOYES"; res.nomComplet = true; }   // comportement d'origine
+    qDebug() << "Affectation : table employés utilisée =" << res.table;
+    choisi = res;
+    pourConnexion = cle;
+    return choisi;
+}
+
+// Crée les tables de liaison si elles n'existent pas encore dans le schéma (ORA-00942 sinon) :
+//   PARTICIPER_UTILISER : employé + véhicule affectés à une intervention
+//   NECESSITER          : équipement affecté à une intervention
+// Le DDL Oracle valide la transaction : à appeler AVANT db.transaction().
+void assurerTablesLiaison()
+{
+    static QString pourConnexion;
+    const QSqlDatabase db = QSqlDatabase::database();
+    const QString cle = db.databaseName() + QLatin1Char('|') + db.userName();
+    if (pourConnexion == cle)
+        return;
+    auto existe = [](const QString &table) {
+        QSqlQuery q;
+        q.prepare("SELECT COUNT(*) FROM USER_TABLES WHERE TABLE_NAME = :t");
+        q.bindValue(":t", table);
+        return q.exec() && q.next() && q.value(0).toInt() > 0;
+    };
+    QSqlQuery q;
+    if (!existe("PARTICIPER_UTILISER")) {
+        if (!q.exec("CREATE TABLE PARTICIPER_UTILISER ("
+                    "ID_EMPLOYE NUMBER NOT NULL, IMMATRICULATION VARCHAR2(20), ID_INTERVENTION NUMBER NOT NULL, "
+                    "CONSTRAINT PK_PARTICIPER_UTILISER PRIMARY KEY (ID_INTERVENTION, ID_EMPLOYE))"))
+            qWarning() << "Affectation : PARTICIPER_UTILISER non créée :" << q.lastError().text();
+    }
+    if (!existe("NECESSITER")) {
+        if (!q.exec("CREATE TABLE NECESSITER ("
+                    "ID_EQUIPEMENT NUMBER NOT NULL, ID_INTERVENTION NUMBER NOT NULL, "
+                    "CONSTRAINT PK_NECESSITER PRIMARY KEY (ID_INTERVENTION, ID_EQUIPEMENT))"))
+            qWarning() << "Affectation : NECESSITER non créée :" << q.lastError().text();
+    }
+    pourConnexion = cle;
+}
 
 } // namespace
 
@@ -148,8 +250,8 @@ QVector<int> Affectation::compter(int idIntervention)
 {
     QVector<int> n(3, 0);
     const char *sql[3] = {
-        "SELECT COUNT(*) FROM PARTICIPER WHERE ID_INTERVENTION = :id",
-        "SELECT COUNT(DISTINCT IMMATRICULATION) FROM PARTICIPER WHERE ID_INTERVENTION = :id",
+        "SELECT COUNT(*) FROM PARTICIPER_UTILISER WHERE ID_INTERVENTION = :id",
+        "SELECT COUNT(DISTINCT IMMATRICULATION) FROM PARTICIPER_UTILISER WHERE ID_INTERVENTION = :id",
         "SELECT COUNT(*) FROM NECESSITER WHERE ID_INTERVENTION = :id" };
     for (int i = 0; i < 3; ++i) {
         QSqlQuery q;
@@ -171,11 +273,10 @@ QVector<Occupation> occupationsEmployes(const Intervention &it, QMap<int, int> &
     const QMap<int, int> temps = Intervention::tempsZones();
     const QMap<int, QPointF> coords = Intervention::coordonneesZones();
     QSqlQuery q;
-    q.prepare("SELECT PU.ID_EMPLOYE, I.ID_INTERVENTION, I.GRAVITE, I.ID_ZONE FROM PARTICIPER PU "
-              "JOIN INTERVENTION I ON I.ID_INTERVENTION = PU.ID_INTERVENTION "
-              "WHERE PU.ID_INTERVENTION <> :id AND (I.STATUT IS NULL OR I.STATUT <> :t)");
+    q.prepare(sqlI("SELECT PU.ID_EMPLOYE, I.ID_INTERVENTION, I.GRAVITE, I.ID_ZONE FROM PARTICIPER_UTILISER PU "
+              "JOIN INTERVENTIONS I ON I.ID_INTERVENTION = PU.ID_INTERVENTION "
+              "WHERE PU.ID_INTERVENTION <> :id AND (I.STATUT IS NULL OR LOWER(I.STATUT) NOT LIKE 'termin%')"));
     q.bindValue(":id", it.getId());
-    q.bindValue(":t", QString("Terminée"));
     if (!executer(q))
         return r;
     while (q.next()) {
@@ -215,10 +316,8 @@ QVector<ChoixEmploye> Affectation::employesPourChoix(const Intervention &it)
             parEmploye.insert(occ[i].idEmploye, occ[i]);
     const int rg = rangGravite(it.getGravite());
     QSqlQuery q;
-    q.prepare("SELECT ID_EMPLOYE, NOM || ' ' || PRENOM, GRADE, SPECIALITE "
-              "FROM EMPLOYE WHERE (STATUT IS NULL OR (LOWER(STATUT) NOT LIKE '%conge%' AND LOWER(STATUT) NOT LIKE '%absent%' "
-              "AND LOWER(STATUT) NOT LIKE '%indispo%' AND LOWER(STATUT) NOT LIKE '%malad%' AND LOWER(STATUT) NOT LIKE '%repos%')) "
-              "ORDER BY NOM, PRENOM");
+    { const SchemaEmploye se = schemaEmploye();
+        q.prepare(QString("SELECT ID_EMPLOYE, %1, GRADE, SPECIALITE FROM %2 ORDER BY %1").arg(se.nom(), se.table)); }
     if (executer(q)) {
         while (q.next()) {
             ChoixEmploye c;
@@ -250,6 +349,7 @@ QVector<ChoixEmploye> Affectation::employesPourChoix(const Intervention &it)
 
 PropositionAffectation Affectation::proposer(const Intervention &it, const QVector<int> *imposes)
 {
+    assurerTablesLiaison();
     PropositionAffectation p;
     const Regle regle = regleDuType(it.getType());
     p.besoinVehicules = nbVehicules(it.getGravite());
@@ -257,12 +357,12 @@ PropositionAffectation Affectation::proposer(const Intervention &it, const QVect
     p.besoinEquipements = nbEquipements(it.getGravite());
 
     // Ressources déjà prises par une AUTRE intervention non terminée
-    const QString occVeh = "SELECT DISTINCT PU.IMMATRICULATION FROM PARTICIPER PU "
-                           "JOIN INTERVENTION I ON I.ID_INTERVENTION = PU.ID_INTERVENTION "
-                           "WHERE PU.ID_INTERVENTION <> :id AND (I.STATUT IS NULL OR I.STATUT <> :t)";
-    const QString occEmp = "SELECT DISTINCT PU.ID_EMPLOYE FROM PARTICIPER PU "
-                           "JOIN INTERVENTION I ON I.ID_INTERVENTION = PU.ID_INTERVENTION "
-                           "WHERE PU.ID_INTERVENTION <> :id AND (I.STATUT IS NULL OR I.STATUT <> :t)";
+    const QString occVeh = "SELECT DISTINCT PU.IMMATRICULATION FROM PARTICIPER_UTILISER PU "
+                           "JOIN INTERVENTIONS I ON I.ID_INTERVENTION = PU.ID_INTERVENTION "
+                           "WHERE PU.ID_INTERVENTION <> :id AND (I.STATUT IS NULL OR LOWER(I.STATUT) NOT LIKE 'termin%')";
+    const QString occEmp = "SELECT DISTINCT PU.ID_EMPLOYE FROM PARTICIPER_UTILISER PU "
+                           "JOIN INTERVENTIONS I ON I.ID_INTERVENTION = PU.ID_INTERVENTION "
+                           "WHERE PU.ID_INTERVENTION <> :id AND (I.STATUT IS NULL OR LOWER(I.STATUT) NOT LIKE 'termin%')";
     const QSet<QString> vehOccupes = chaines(occVeh, it.getId());
     const QSet<QString> empOccupes = chaines(occEmp, it.getId());
 
@@ -334,15 +434,15 @@ PropositionAffectation Affectation::proposer(const Intervention &it, const QVect
         static const QStringList horsServiceV = QStringList() << "panne" << "maintenance" << "hors"
                                                               << "reparation" << "indisponible" << "accident";
         QSqlQuery qv;
-        qv.prepare(QString("SELECT PU.IMMATRICULATION, V.TYPE, V.MODELE, V.ETAT, I.ID_INTERVENTION, I.GRAVITE, I.ID_ZONE, "
-                   "PU.ID_EMPLOYE, (E.NOM || ' ' || E.PRENOM), E.GRADE, E.SPECIALITE "
-                   "FROM PARTICIPER PU "
-                   "JOIN INTERVENTION I ON I.ID_INTERVENTION = PU.ID_INTERVENTION "
+        qv.prepare(sqlI(QString("SELECT PU.IMMATRICULATION, V.TYPE, V.MODELE, V.ETAT, I.ID_INTERVENTION, I.GRAVITE, I.ID_ZONE, "
+                   "PU.ID_EMPLOYE, %2, E.GRADE, E.SPECIALITE "
+                   "FROM PARTICIPER_UTILISER PU "
+                   "JOIN INTERVENTIONS I ON I.ID_INTERVENTION = PU.ID_INTERVENTION "
                    "JOIN %1 V ON V.IMMATRICULATION = PU.IMMATRICULATION "
-                   "JOIN EMPLOYE E ON E.ID_EMPLOYE = PU.ID_EMPLOYE "
-                   "WHERE PU.ID_INTERVENTION <> :id AND (I.STATUT IS NULL OR I.STATUT <> :t)").arg(Vehicule::table()));
+                   "JOIN %3 E ON E.ID_EMPLOYE = PU.ID_EMPLOYE "
+                   "WHERE PU.ID_INTERVENTION <> :id AND (I.STATUT IS NULL OR LOWER(I.STATUT) NOT LIKE 'termin%')")
+                   .arg(Vehicule::table(), schemaEmploye().nom("E"), schemaEmploye().table)));
         qv.bindValue(":id", it.getId());
-        qv.bindValue(":t", QString("Terminée"));
         if (executer(qv)) {
             while (qv.next()) {
                 const int src = qv.value(4).toInt();
@@ -414,7 +514,8 @@ PropositionAffectation Affectation::proposer(const Intervention &it, const QVect
     }
 
     if (p.vehicules.isEmpty() && totalVehicules == 0)
-        p.avertissements << QObject::tr("Aucun véhicule dans la base commune : ajoutez des véhicules avec le module Véhicules.");
+        p.avertissements << QObject::tr("Aucun véhicule trouvé dans la base (table %1) : ajoutez des véhicules avec le module Véhicules.")
+                                    .arg(Vehicule::table()) + (g_erreur.isEmpty() ? QString() : " " + g_erreur);
     else if (p.vehicules.isEmpty())
         p.avertissements << QObject::tr("Aucun véhicule disponible (tous sont en intervention, en panne ou en maintenance).");
     else if (generique)
@@ -430,10 +531,10 @@ PropositionAffectation Affectation::proposer(const Intervention &it, const QVect
     QMap<int, int> charges;          // employé -> nombre de missions sur les 7 derniers jours
     {
         QSqlQuery qc;
-        qc.prepare("SELECT PU.ID_EMPLOYE, COUNT(DISTINCT PU.ID_INTERVENTION) FROM PARTICIPER PU "
-                   "JOIN INTERVENTION I ON I.ID_INTERVENTION = PU.ID_INTERVENTION "
-                   "WHERE PU.ID_INTERVENTION <> :id AND I.DATE_HEURE >= TRUNC(SYSDATE) - 7 "
-                   "GROUP BY PU.ID_EMPLOYE");
+        qc.prepare(sqlI("SELECT PU.ID_EMPLOYE, COUNT(DISTINCT PU.ID_INTERVENTION) FROM PARTICIPER_UTILISER PU "
+                   "JOIN INTERVENTIONS I ON I.ID_INTERVENTION = PU.ID_INTERVENTION "
+                   "WHERE PU.ID_INTERVENTION <> :id AND I.DATE_INTERVENTION >= TRUNC(SYSDATE) - 7 "
+                   "GROUP BY PU.ID_EMPLOYE"));
         qc.bindValue(":id", it.getId());
         if (executer(qc))
             while (qc.next())
@@ -441,10 +542,8 @@ PropositionAffectation Affectation::proposer(const Intervention &it, const QVect
     }
     {
         QSqlQuery q;
-        q.prepare("SELECT ID_EMPLOYE, NOM || ' ' || PRENOM, GRADE, SPECIALITE "
-              "FROM EMPLOYE WHERE (STATUT IS NULL OR (LOWER(STATUT) NOT LIKE '%conge%' AND LOWER(STATUT) NOT LIKE '%absent%' "
-              "AND LOWER(STATUT) NOT LIKE '%indispo%' AND LOWER(STATUT) NOT LIKE '%malad%' AND LOWER(STATUT) NOT LIKE '%repos%')) "
-              "ORDER BY ID_EMPLOYE");
+        { const SchemaEmploye se = schemaEmploye();
+        q.prepare(QString("SELECT ID_EMPLOYE, %1, GRADE, SPECIALITE FROM %2 ORDER BY ID_EMPLOYE").arg(se.nom(), se.table)); }
         if (executer(q)) {
             while (q.next()) {
                 ++totalEmployes;
@@ -553,13 +652,14 @@ PropositionAffectation Affectation::proposer(const Intervention &it, const QVect
     }
 
     if (choisis.isEmpty() && totalEmployes == 0)
-        p.avertissements << QObject::tr("Aucun employé actif dans la base commune : ajoutez des employés avec le module Employés.");
+        p.avertissements << QObject::tr("Aucun employé trouvé dans la base (table %1) : ajoutez des employés avec le module Employés.")
+                                    .arg(schemaEmploye().table) + (g_erreur.isEmpty() ? QString() : " " + g_erreur);
     else if (choisis.isEmpty() && imposes)
         p.avertissements << QObject::tr("Aucun employé retenu dans votre sélection.");
     else if (choisis.isEmpty())
         p.avertissements << QObject::tr("Aucun employé disponible (tous participent déjà à une intervention non terminée).");
 
-    // un véhicule sans équipage ne peut pas être enregistré (PARTICIPER lie employé + véhicule)
+    // un véhicule sans équipage ne peut pas être enregistré (PARTICIPER_UTILISER lie employé + véhicule)
     p.manqueEmployes = qMax(0, p.besoinEmployes - choisis.size());          // après tous les rappels possibles
     p.manqueVehicules = qMax(0, p.besoinVehicules - p.vehicules.size());
     // équipage minimal : 2 personnes par véhicule (chef d'équipe + équipier). Moins de 2 employés : pas d'envoi.
@@ -618,11 +718,10 @@ PropositionAffectation Affectation::proposer(const Intervention &it, const QVect
     QMap<int, int> utilisations;     // équipement -> nombre d'interventions non terminées qui l'utilisent
     {
         QSqlQuery q;
-        q.prepare("SELECT N.ID_EQUIPEMENT, COUNT(*) FROM NECESSITER N JOIN INTERVENTION I "
+        q.prepare(sqlI("SELECT N.ID_EQUIPEMENT, COUNT(*) FROM NECESSITER N JOIN INTERVENTIONS I "
                   "ON I.ID_INTERVENTION = N.ID_INTERVENTION "
-                  "WHERE N.ID_INTERVENTION <> :id AND (I.STATUT IS NULL OR I.STATUT <> :t) GROUP BY N.ID_EQUIPEMENT");
+                  "WHERE N.ID_INTERVENTION <> :id AND (I.STATUT IS NULL OR LOWER(I.STATUT) NOT LIKE 'termin%') GROUP BY N.ID_EQUIPEMENT"));
         q.bindValue(":id", it.getId());
-        q.bindValue(":t", QString("Terminée"));
         if (executer(q))
             while (q.next())
                 utilisations.insert(q.value(0).toInt(), q.value(1).toInt());
@@ -638,8 +737,8 @@ PropositionAffectation Affectation::proposer(const Intervention &it, const QVect
         int totalEquipements = 0;
         QString erreurEquipements;
         QSqlQuery q;
-        q.prepare(QString("SELECT ID_EQUIPEMENT, CATEGORIE, QUANTITE, ETAT, TO_CHAR(DATE_PEREMPTION, 'YYYY-MM-DD'), IMMATRICULATION "
-                  "FROM %1 ORDER BY ID_EQUIPEMENT").arg(equipementTableName()));
+        q.prepare("SELECT ID_EQUIPEMENT, CATEGORIE, QUANTITE, ETAT, TO_CHAR(DATE_PEREMPTION, 'YYYY-MM-DD'), IMMATRICULATION "
+                  "FROM EQUIPEMENTS ORDER BY ID_EQUIPEMENT");
         if (!executer(q))
             erreurEquipements = g_erreur;                  // table absente ou colonnes différentes
         else {
@@ -705,10 +804,11 @@ PropositionAffectation Affectation::proposer(const Intervention &it, const QVect
                                           : QObject::tr("équipement polyvalent, libre et en bon état"));
         }
         if (p.equipements.isEmpty() && !erreurEquipements.isEmpty())
-            p.avertissements << QObject::tr("Impossible de lire la table des équipements (colonnes attendues : ID_EQUIPEMENT, CATEGORIE, "
+            p.avertissements << QObject::tr("Impossible de lire la table EQUIPEMENTS (colonnes attendues : ID_EQUIPEMENT, CATEGORIE, "
                                             "QUANTITE, ETAT, DATE_PEREMPTION, IMMATRICULATION). Erreur Oracle : %1").arg(erreurEquipements);
         else if (p.equipements.isEmpty() && totalEquipements == 0)
-            p.avertissements << QObject::tr("Aucun équipement dans la base commune : ajoutez des équipements avec le module Équipements.");
+            p.avertissements << QObject::tr("Aucun équipement dans la base : exécutez le script sql/equipements_demo.sql "
+                                            "dans SQL Developer (ou ajoutez des équipements avec le module Équipements).");
         else if (p.equipements.isEmpty())
             p.avertissements << QObject::tr("Aucun équipement adapté n'est disponible (stock vide, périmé ou hors service).");
         else if (p.equipements.size() < p.besoinEquipements)
@@ -766,8 +866,7 @@ QVector<RessourceDispo> Affectation::disponibilites()
     auto occupations = [](const QString &sql) {
         QMap<QString, QStringList> m;
         QSqlQuery q;
-        q.prepare(sql);
-        q.bindValue(":t", QString("Terminée"));
+        q.prepare(sqlI(sql));
         if (executer(q)) {
             while (q.next()) {
                 const QString cle = q.value(0).toString();
@@ -778,10 +877,10 @@ QVector<RessourceDispo> Affectation::disponibilites()
         }
         return m;
     };
-    const QString from = " FROM %1 X JOIN INTERVENTION I ON I.ID_INTERVENTION = X.ID_INTERVENTION "
-                         "WHERE (I.STATUT IS NULL OR I.STATUT <> :t)";
-    const QMap<QString, QStringList> empOcc = occupations("SELECT X.ID_EMPLOYE, X.ID_INTERVENTION" + from.arg("PARTICIPER"));
-    const QMap<QString, QStringList> vehOcc = occupations("SELECT X.IMMATRICULATION, X.ID_INTERVENTION" + from.arg("PARTICIPER"));
+    const QString from = " FROM %1 X JOIN INTERVENTIONS I ON I.ID_INTERVENTION = X.ID_INTERVENTION "
+                         "WHERE (I.STATUT IS NULL OR LOWER(I.STATUT) NOT LIKE 'termin%')";
+    const QMap<QString, QStringList> empOcc = occupations("SELECT X.ID_EMPLOYE, X.ID_INTERVENTION" + from.arg("PARTICIPER_UTILISER"));
+    const QMap<QString, QStringList> vehOcc = occupations("SELECT X.IMMATRICULATION, X.ID_INTERVENTION" + from.arg("PARTICIPER_UTILISER"));
     const QMap<QString, QStringList> eqOcc  = occupations("SELECT X.ID_EQUIPEMENT, X.ID_INTERVENTION" + from.arg("NECESSITER"));
 
     auto trier = [&r](int debut) {          // libres d'abord, dans la famille commençant à « debut »
@@ -797,7 +896,8 @@ QVector<RessourceDispo> Affectation::disponibilites()
     int debut = r.size();
     {
         QSqlQuery q;
-        q.prepare("SELECT ID_EMPLOYE, NOM || ' ' || PRENOM, GRADE, SPECIALITE FROM EMPLOYE ORDER BY NOM, PRENOM");
+        { const SchemaEmploye se = schemaEmploye();
+        q.prepare(QString("SELECT ID_EMPLOYE, %1, GRADE, SPECIALITE FROM %2 ORDER BY %1").arg(se.nom(), se.table)); }
         if (executer(q)) {
             while (q.next()) {
                 RessourceDispo d;
@@ -851,8 +951,8 @@ QVector<RessourceDispo> Affectation::disponibilites()
         static const QStringList mauvaisEtat = QStringList() << "hors" << "defect" << "mauvais" << "perim"
                                                              << "casse" << "reparation";
         QSqlQuery q;
-        q.prepare(QString("SELECT ID_EQUIPEMENT, CATEGORIE, QUANTITE, ETAT, TO_CHAR(DATE_PEREMPTION, 'YYYY-MM-DD'), IMMATRICULATION "
-                  "FROM %1 ORDER BY CATEGORIE, ID_EQUIPEMENT").arg(equipementTableName()));
+        q.prepare("SELECT ID_EQUIPEMENT, CATEGORIE, QUANTITE, ETAT, TO_CHAR(DATE_PEREMPTION, 'YYYY-MM-DD'), IMMATRICULATION "
+                  "FROM EQUIPEMENTS ORDER BY CATEGORIE, ID_EQUIPEMENT");
         if (executer(q)) {
             while (q.next()) {
                 RessourceDispo d;
@@ -891,18 +991,19 @@ bool Affectation::enregistrer(int idIntervention, const PropositionAffectation &
         g_erreur = QObject::tr("Affectation incomplète : il faut au moins un véhicule et un employé.");
         return false;
     }
+    assurerTablesLiaison();                           // évite ORA-00942 si les tables de liaison manquent
     QSqlDatabase db = QSqlDatabase::database();
     const bool transaction = db.transaction();        // tout ou rien (si le pilote le permet)
     auto echec = [&]() { if (transaction) db.rollback(); return false; };
 
     QSqlQuery q;
     for (int i = 0; i < p.rappels.size(); ++i) {       // employés rappelés : retirés de leur intervention d'origine
-        q.prepare("DELETE FROM PARTICIPER WHERE ID_EMPLOYE = :e AND ID_INTERVENTION = :s");
+        q.prepare("DELETE FROM PARTICIPER_UTILISER WHERE ID_EMPLOYE = :e AND ID_INTERVENTION = :s");
         q.bindValue(":e", p.rappels[i].idEmploye);
         q.bindValue(":s", p.rappels[i].idSource);
         if (!executer(q)) return echec();
     }
-    q.prepare("DELETE FROM PARTICIPER WHERE ID_INTERVENTION = :id");
+    q.prepare("DELETE FROM PARTICIPER_UTILISER WHERE ID_INTERVENTION = :id");
     q.bindValue(":id", idIntervention);
     if (!executer(q)) return echec();
     q.prepare("DELETE FROM NECESSITER WHERE ID_INTERVENTION = :id");
@@ -910,15 +1011,14 @@ bool Affectation::enregistrer(int idIntervention, const PropositionAffectation &
     if (!executer(q)) return echec();
 
     for (int i = 0; i < p.employes.size(); ++i) {
-        q.prepare("INSERT INTO PARTICIPER (ID_EMPLOYE, IMMATRICULATION, ID_INTERVENTION, ROLE_EQUIPE) VALUES (:e, :v, :i, :r)");
+        q.prepare("INSERT INTO PARTICIPER_UTILISER (ID_EMPLOYE, IMMATRICULATION, ID_INTERVENTION) VALUES (:e, :v, :i)");
         q.bindValue(":e", p.employes[i].id);
         q.bindValue(":v", p.employes[i].immat);
         q.bindValue(":i", idIntervention);
-        q.bindValue(":r", p.employes[i].chef ? QString("Chef d'équipe") : QString("Équipier"));
         if (!executer(q)) return echec();
     }
     for (int i = 0; i < p.equipements.size(); ++i) {
-        q.prepare("INSERT INTO NECESSITER (ID_EQUIPEMENT, ID_INTERVENTION, QTE_UTILISEE) VALUES (:e, :i, 1)");
+        q.prepare("INSERT INTO NECESSITER (ID_EQUIPEMENT, ID_INTERVENTION) VALUES (:e, :i)");
         q.bindValue(":e", p.equipements[i].id);
         q.bindValue(":i", idIntervention);
         if (!executer(q)) return echec();
@@ -946,26 +1046,112 @@ QString Affectation::manque(const Intervention &it, bool *complet)
     return l.join(", ");
 }
 
+// Table RENFORT de la base commune : créée si elle manque, colonnes ajoutées si besoin
+// (aucune donnée existante n'est modifiée). Remplace l'ancien script sql/renforts.sql.
+bool Affectation::assurerTableRenfort()
+{
+    static QString pourConnexion;
+    const QSqlDatabase db = QSqlDatabase::database();
+    const QString cleCnx = db.databaseName() + QLatin1Char('|') + db.userName();
+    if (pourConnexion == cleCnx)
+        return true;
+
+    QSqlQuery q;
+    q.prepare("SELECT COUNT(*) FROM USER_TABLES WHERE TABLE_NAME = 'RENFORT'");
+    if (!q.exec() || !q.next())
+        return false;
+    if (q.value(0).toInt() == 0) {
+        QSqlQuery c;
+        if (!c.exec("CREATE TABLE RENFORT ("
+                    " ID_RENFORT NUMBER PRIMARY KEY,"
+                    " ID_INTERVENTION NUMBER NOT NULL,"
+                    " ORGANISME VARCHAR2(100),"
+                    " DETAIL VARCHAR2(300),"
+                    " NB_VEHICULES NUMBER(3) DEFAULT 0,"
+                    " TYPE_VEHICULE VARCHAR2(60),"
+                    " NB_EMPLOYES NUMBER(3) DEFAULT 0,"
+                    " PROFIL_EMPLOYE VARCHAR2(60),"
+                    " DATE_DEMANDE DATE DEFAULT SYSDATE)")) {
+            g_erreur = c.lastError().text();
+            qWarning() << "RENFORT non créée :" << g_erreur;
+            return false;
+        }
+    } else {
+        // table déjà là (ancien script) : on ajoute seulement les colonnes qui manquent
+        const QStringList colonnes = { "NB_VEHICULES NUMBER(3) DEFAULT 0", "TYPE_VEHICULE VARCHAR2(60)",
+                                       "NB_EMPLOYES NUMBER(3) DEFAULT 0", "PROFIL_EMPLOYE VARCHAR2(60)",
+                                       "DATE_DEMANDE DATE DEFAULT SYSDATE", "DETAIL VARCHAR2(300)" };
+        for (const QString &def : colonnes) {
+            const QString nom = def.section(' ', 0, 0);
+            QSqlQuery e;
+            e.prepare("SELECT COUNT(*) FROM USER_TAB_COLUMNS WHERE TABLE_NAME = 'RENFORT' AND COLUMN_NAME = :c");
+            e.bindValue(":c", nom);
+            if (e.exec() && e.next() && e.value(0).toInt() == 0) {
+                QSqlQuery a;
+                if (!a.exec("ALTER TABLE RENFORT ADD (" + def + ")"))
+                    qWarning() << "RENFORT : colonne" << nom << "non ajoutée :" << a.lastError().text();
+            }
+        }
+    }
+    pourConnexion = cleCnx;
+    return true;
+}
+
 QMap<int, QString> Affectation::renforts()
 {
     QMap<int, QString> m;
+    assurerTableRenfort();
     QSqlQuery q;
-    q.prepare("SELECT ID_INTERVENTION, ORGANISME FROM RENFORT");
-    if (q.exec())                                     // table absente : sql/renforts.sql pas encore exécuté
-        while (q.next())
-            m.insert(q.value(0).toInt(), q.value(1).toString());
+    q.prepare("SELECT ID_INTERVENTION, ORGANISME, NVL(NB_VEHICULES, 0), TYPE_VEHICULE, "
+              "NVL(NB_EMPLOYES, 0), PROFIL_EMPLOYE FROM RENFORT");
+    if (q.exec()) {
+        while (q.next()) {
+            QString t = q.value(1).toString();
+            QStringList quoi;
+            if (q.value(2).toInt() > 0)
+                quoi << QString("%1 %2").arg(q.value(2).toInt()).arg(q.value(3).toString().toLower());
+            if (q.value(4).toInt() > 0)
+                quoi << QString("%1 %2").arg(q.value(4).toInt()).arg(q.value(5).toString().toLower());
+            if (!quoi.isEmpty())
+                t += " (" + quoi.join(", ") + ")";
+            m.insert(q.value(0).toInt(), t);
+        }
+    } else {                                           // très ancienne table : organisme seul
+        QSqlQuery q2;
+        if (q2.exec("SELECT ID_INTERVENTION, ORGANISME FROM RENFORT"))
+            while (q2.next())
+                m.insert(q2.value(0).toInt(), q2.value(1).toString());
+    }
     return m;
 }
 
 bool Affectation::demanderRenfort(int idIntervention, const QString &organisme, const QString &detail)
 {
+    return demanderRenfort(idIntervention, organisme, 0, QString(), 0, QString(), detail);
+}
+
+bool Affectation::demanderRenfort(int idIntervention, const QString &organisme,
+                                  int nbVehicules, const QString &typeVehicule,
+                                  int nbEmployes, const QString &profilEmploye, const QString &detail)
+{
+    if (!assurerTableRenfort())
+        return false;
     annulerRenfort(idIntervention);                   // une seule demande à la fois par intervention
+    QSqlQuery qid;
+    int id = 1;
+    if (qid.exec("SELECT NVL(MAX(ID_RENFORT), 0) + 1 FROM RENFORT") && qid.next())
+        id = qid.value(0).toInt();
     QSqlQuery q;
-    q.prepare("INSERT INTO RENFORT (ID_RENFORT, ID_INTERVENTION, ORGANISME, DETAIL) "
-              "VALUES (SEQ_RENFORT.NEXTVAL, :i, :o, :d)");
-    q.bindValue(":i", idIntervention);
-    q.bindValue(":o", organisme);
-    q.bindValue(":d", detail);
+    q.prepare("INSERT INTO RENFORT (ID_RENFORT, ID_INTERVENTION, ORGANISME, DETAIL, NB_VEHICULES, TYPE_VEHICULE, "
+              "NB_EMPLOYES, PROFIL_EMPLOYE, DATE_DEMANDE) VALUES (?, ?, ?, ?, ?, ?, ?, ?, SYSDATE)");
+    q.addBindValue(id);
+    q.addBindValue(idIntervention);
+    q.addBindValue(organisme.left(100));
+    q.addBindValue(detail.left(300));
+    q.addBindValue(nbVehicules);
+    q.addBindValue(typeVehicule.left(60));
+    q.addBindValue(nbEmployes);
+    q.addBindValue(profilEmploye.left(60));
     return executer(q);
 }
 

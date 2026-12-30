@@ -1,6 +1,7 @@
 #include "gestioninterventions.h"
 #include "ui_gestioninterventions.h"
 #include "graphiques.h"
+#include "capteurflamme.h"
 #include "arduinobarriere.h"
 #include "departcamion.h"
 
@@ -23,6 +24,8 @@
 #include <QDialog>
 #include <QFormLayout>
 #include <QDialogButtonBox>
+#include <QGroupBox>
+#include <QSpinBox>
 #include <QHeaderView>
 #include <QIcon>
 #include <QKeySequence>
@@ -254,8 +257,8 @@ GestionInterventions::GestionInterventions(QWidget *parent)
     ui->btnValiderAffectation->setIcon(iconeCoche(Qt::white));
     ui->btnValiderAffectation->setIconSize(QSize(18, 18));
     creerRessources();
-    creerBarriere();                // scénario Arduino AA4 (page index 5)
-    connect(ui->btnParcours,     &QPushButton::clicked, this, &GestionInterventions::afficherParcours);
+    creerBarriere();                // scénario Arduino AA4 : barrière de la caserne (page index 5)
+    connect(ui->btnParcours,      &QPushButton::clicked, this, &GestionInterventions::afficherParcours);
     connect(ui->btnPower,         &QPushButton::clicked, this, &GestionInterventions::close);
     connect(ui->btnBandeauOk,     &QPushButton::clicked, this, &GestionInterventions::bandeauValider);
     connect(ui->btnBandeauAnnuler, &QPushButton::clicked, this, &GestionInterventions::bandeauAnnuler);
@@ -299,7 +302,44 @@ GestionInterventions::GestionInterventions(QWidget *parent)
     connect(echap, &QShortcut::activated, this, [this]() { if (m_contexte != CtxAucun) bandeauAnnuler(); });
 
     chargerZones();
+    creerMaquette();
     rafraichir();
+}
+
+// Maquette capteur de flamme : bandeau d'état + boutons « Historique capteur » et « Maquette »
+void GestionInterventions::creerMaquette()
+{
+    CapteurFlamme *c = CapteurFlamme::instance();
+    m_lblMaquette = new QLabel(this);
+    m_lblMaquette->setObjectName("lblMaquette");
+    m_lblMaquette->setStyleSheet("#lblMaquette { background:#fff7ed; border:1px solid #fdba74; border-radius:8px;"
+                                 " padding:6px 12px; color:#9a3412; font-weight:600; }");
+    m_lblMaquette->setText(c ? c->etat() : tr("Maquette : non démarrée"));
+
+    auto *btnHisto = new QPushButton(tr("Historique capteur"), this);
+    btnHisto->setCursor(Qt::PointingHandCursor);
+    btnHisto->setToolTip(tr("Détections de la maquette, pompages et interventions terminées"));
+    auto *btnReglages = new QPushButton(tr("Maquette…"), this);
+    btnReglages->setCursor(Qt::PointingHandCursor);
+    btnReglages->setToolTip(tr("Port de la carte Arduino et adresse automatique des alertes"));
+
+    auto *ligne = new QHBoxLayout;
+    ligne->setSpacing(8);
+    ligne->addWidget(m_lblMaquette, 1);
+    ligne->addWidget(btnHisto);
+    ligne->addWidget(btnReglages);
+    ui->actionsLayout->addLayout(ligne);
+
+    connect(btnHisto, &QPushButton::clicked, this, [this]() {
+        if (CapteurFlamme::instance()) CapteurFlamme::instance()->afficherHistorique(this);
+    });
+    connect(btnReglages, &QPushButton::clicked, this, [this]() {
+        if (CapteurFlamme::instance()) CapteurFlamme::instance()->afficherReglages(this);
+    });
+    if (c) {
+        connect(c, &CapteurFlamme::etatChange, m_lblMaquette, &QLabel::setText);
+        connect(c, &CapteurFlamme::interventionsModifiees, this, &GestionInterventions::rafraichir);
+    }
 }
 
 GestionInterventions::~GestionInterventions()
@@ -418,13 +458,13 @@ void GestionInterventions::majBoutons()
     ui->btnAffectation->setEnabled(libre && (selection || page == 3));
     if (m_btnRenfort) m_btnRenfort->setEnabled(libre && selection && page == 0);
     ui->btnParcours->setEnabled(libre);
-    if (m_btnRessources) {
-        m_btnRessources->setEnabled(libre);
-        definirPropriete(m_btnRessources, "actif", page == 4);
-    }
     if (m_btnBarriere) {
         m_btnBarriere->setEnabled(libre);
         definirPropriete(m_btnBarriere, "actif", page == 5);
+    }
+    if (m_btnRessources) {
+        m_btnRessources->setEnabled(libre);
+        definirPropriete(m_btnRessources, "actif", page == 4);
     }
     ui->btnStats->setEnabled(libre);
     ui->btnExportPdf->setEnabled(libre && liste);
@@ -1088,7 +1128,7 @@ void GestionInterventions::confirmerSuppression()
         rafraichir();
         if (err.contains("02292"))
             message(tr("Suppression impossible : cette intervention est liée à des employés, véhicules ou "
-                       "équipements (tables PARTICIPER / NECESSITER). Supprimez d'abord ces liens, "
+                       "équipements (tables PARTICIPER_UTILISER / NECESSITER). Supprimez d'abord ces liens, "
                        "ou ajoutez ON DELETE CASCADE dans ces tables."), EtatErreur);
         else
             message(tr("Suppression impossible : %1").arg(err), EtatErreur);
@@ -1865,38 +1905,108 @@ void GestionInterventions::demanderRenfort()
         return;
     }
     const QString manque = Affectation::manque(cible);
+    // « 6 employé(s), 3 véhicule(s) » -> valeurs proposées par défaut
+    auto nombre = [&manque](const QString &mot, int defaut) {
+        const QRegularExpressionMatch m = QRegularExpression("(\\d+)\\s*" + mot).match(manque);
+        return m.hasMatch() ? qBound(1, m.captured(1).toInt(), 20) : defaut;
+    };
 
     QDialog dlg(this);
     dlg.setWindowTitle(tr("Demander un renfort – intervention n° %1").arg(id));
-    QFormLayout *form = new QFormLayout(&dlg);
+    dlg.setMinimumWidth(620);
+    QVBoxLayout *vl = new QVBoxLayout(&dlg);
+    vl->setSpacing(10);
+
+    QLabel *entete = new QLabel(QString("<b>%1</b> – %2<br>%3 : %4")
+                                    .arg(cible.getType().toHtmlEscaped(), cible.getAdresse().toHtmlEscaped(),
+                                         tr("Gravité"), cible.getGravite().toHtmlEscaped()));
+    entete->setTextFormat(Qt::RichText);
+    vl->addWidget(entete);
+
+    QFormLayout *haut = new QFormLayout;
     QComboBox *organisme = new QComboBox(&dlg);
     organisme->setEditable(true);
     organisme->addItems(QStringList() << tr("Protection civile") << tr("Caserne voisine") << tr("Garde nationale")
                                       << tr("SAMU") << tr("Autre"));
+    haut->addRow(tr("Organisme"), organisme);
+    vl->addLayout(haut);
+
+    // ---- véhicules demandés
+    QGroupBox *gVeh = new QGroupBox(tr("Véhicules demandés"), &dlg);
+    QHBoxLayout *hv = new QHBoxLayout(gVeh);
+    QSpinBox *nbVeh = new QSpinBox(gVeh);
+    nbVeh->setRange(0, 20);
+    nbVeh->setValue(nombre("v[ée]hicule", 1));
+    QComboBox *typeVeh = new QComboBox(gVeh);
+    typeVeh->setEditable(true);
+    QStringList types = { tr("Camion citerne"), tr("Fourgon pompe-tonne"), tr("Échelle aérienne"),
+                          tr("Ambulance"), tr("Véhicule de secours routier"), tr("4x4 feux de forêt") };
+    for (const RessourceDispo &d : Affectation::disponibilites()) {        // types présents dans la base
+        if (d.genre != tr("Véhicule")) continue;
+        const QString t = d.designation.section(QString::fromUtf8(" – "), 1).trimmed();
+        if (!t.isEmpty() && !types.contains(t, Qt::CaseInsensitive)) types << t;
+    }
+    typeVeh->addItems(types);
+    hv->addWidget(new QLabel(tr("Nombre")));
+    hv->addWidget(nbVeh);
+    hv->addWidget(new QLabel(tr("Type")));
+    hv->addWidget(typeVeh, 1);
+    vl->addWidget(gVeh);
+
+    // ---- employés demandés
+    QGroupBox *gEmp = new QGroupBox(tr("Employés demandés"), &dlg);
+    QHBoxLayout *he = new QHBoxLayout(gEmp);
+    QSpinBox *nbEmp = new QSpinBox(gEmp);
+    nbEmp->setRange(0, 50);
+    nbEmp->setValue(nombre("employ", 2));
+    QComboBox *profil = new QComboBox(gEmp);
+    profil->setEditable(true);
+    profil->addItems(QStringList() << tr("Sapeurs-pompiers") << tr("Secouristes") << tr("Médecin / infirmier")
+                                   << tr("Plongeurs") << tr("Spécialistes risques chimiques") << tr("Chefs d'équipe"));
+    he->addWidget(new QLabel(tr("Nombre")));
+    he->addWidget(nbEmp);
+    he->addWidget(new QLabel(tr("Profil")));
+    he->addWidget(profil, 1);
+    vl->addWidget(gEmp);
+
+    QFormLayout *bas = new QFormLayout;
     QLineEdit *detail = new QLineEdit(&dlg);
     detail->setText(manque.isEmpty() ? QString() : tr("Manque : %1").arg(manque));
     detail->setMaxLength(300);
-    form->addRow(tr("Organisme"), organisme);
-    form->addRow(tr("Détail"), detail);
-    QDialogButtonBox *bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
-    form->addRow(bb);
-    connect(bb, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    bas->addRow(tr("Détail"), detail);
+    vl->addLayout(bas);
+
+    QDialogButtonBox *bb = new QDialogButtonBox(&dlg);
+    QPushButton *envoyer = bb->addButton(tr("Envoyer la demande"), QDialogButtonBox::AcceptRole);
+    bb->addButton(tr("Annuler"), QDialogButtonBox::RejectRole);
+    envoyer->setDefault(true);
+    connect(bb, &QDialogButtonBox::accepted, &dlg, [&]() {
+        if (organisme->currentText().trimmed().isEmpty()) {
+            QMessageBox::warning(&dlg, tr("Renfort"), tr("Indiquez l'organisme à qui demander le renfort."));
+            return;
+        }
+        if (nbVeh->value() == 0 && nbEmp->value() == 0) {
+            QMessageBox::warning(&dlg, tr("Renfort"), tr("Demandez au moins un véhicule ou un employé."));
+            return;
+        }
+        dlg.accept();
+    });
     connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-    dlg.setMinimumWidth(460);
+    vl->addWidget(bb);
     if (dlg.exec() != QDialog::Accepted)
         return;
+
     const QString org = organisme->currentText().trimmed();
-    if (org.isEmpty()) {
-        message(tr("Indiquez l'organisme à qui demander le renfort."), EtatErreur);
-        return;
-    }
-    if (!Affectation::demanderRenfort(id, org, detail->text().trimmed())) {
-        message(tr("Impossible d'enregistrer la demande : exécutez sql/renforts.sql dans SQL Developer."), EtatErreur);
+    if (!Affectation::demanderRenfort(id, org, nbVeh->value(), typeVeh->currentText().trimmed(),
+                                      nbEmp->value(), profil->currentText().trimmed(), detail->text().trimmed())) {
+        message(tr("Impossible d'enregistrer la demande de renfort : %1").arg(Affectation::derniereErreur()), EtatErreur);
         return;
     }
     m_manques.remove(id);
     rafraichir();
-    message(tr("Renfort demandé à « %1 » pour l'intervention n° %2.").arg(org).arg(id), EtatOk);
+    message(tr("Renfort demandé à « %1 » pour l'intervention n° %2 : %3 véhicule(s) %4, %5 employé(s) %6.")
+                .arg(org).arg(id).arg(nbVeh->value()).arg(typeVeh->currentText().toLower())
+                .arg(nbEmp->value()).arg(profil->currentText().toLower()), EtatOk);
 }
 
 // Une intervention vient de se terminer : y a-t-il une intervention en attente qui peut maintenant être servie ?
@@ -2104,7 +2214,7 @@ void GestionInterventions::remplirRessources()
     }
     m_lblRessourcesResume->setTextFormat(Qt::RichText);
     m_lblRessourcesResume->setText(parties.isEmpty()
-        ? tr("Aucune ressource trouvée : les tables EMPLOYE, VEHICULE et EQUIPEMENT sont vides ou n'existent pas encore. ")
+        ? tr("Aucune ressource trouvée : les tables EMPLOYES, VEHICULES et EQUIPEMENTS sont vides ou n'existent pas encore. ")
               + Affectation::derniereErreur().toHtmlEscaped()
         : parties.join("  ·  "));
 }

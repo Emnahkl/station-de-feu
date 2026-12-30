@@ -28,8 +28,11 @@ SOURCES += \
     modules/interventions/intervention.cpp \
     modules/interventions/affectation.cpp \
     modules/interventions/graphiques.cpp \
+    modules/interventions/capteurflamme.cpp \
     modules/interventions/arduinobarriere.cpp \
     modules/interventions/departcamion.cpp \
+    modules/employes/lecteurrfid.cpp \
+    core/portsarduino.cpp \
     modules/zones/zone.cpp \
     modules/zones/alerte.cpp \
     modules/zones/equipe.cpp \
@@ -55,8 +58,11 @@ HEADERS += \
     modules/interventions/intervention.h \
     modules/interventions/affectation.h \
     modules/interventions/graphiques.h \
+    modules/interventions/capteurflamme.h \
     modules/interventions/arduinobarriere.h \
     modules/interventions/departcamion.h \
+    modules/employes/lecteurrfid.h \
+    core/portsarduino.h \
     modules/zones/zone.h \
     modules/zones/alerte.h \
     modules/zones/equipe.h \

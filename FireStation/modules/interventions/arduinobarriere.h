@@ -55,6 +55,8 @@ private:
     QSerialPort m_port;
     QByteArray  m_tampon;           // octets reçus qui ne forment pas encore une ligne complète
     QTimer      m_reconnexion;      // essaie de se reconnecter quand la carte est débranchée
+    QTimer      m_verification;     // la carte ouverte doit dire « PRET » (sinon : maquette flamme / RFID)
+    bool        m_verifie = false;
     QString     m_derniereErreur;   // évite de répéter le même message toutes les 3 s
 };
 

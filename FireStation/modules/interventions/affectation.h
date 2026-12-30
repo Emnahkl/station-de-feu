@@ -9,7 +9,7 @@
 #include "intervention.h"
 
 // Proposition d'affectation pour UNE intervention :
-//   véhicules + équipes (employés rattachés à un véhicule, table PARTICIPER)
+//   véhicules + équipes (employés rattachés à un véhicule, table PARTICIPER_UTILISER)
 //   + équipements nécessaires (table NECESSITER).
 struct PropositionAffectation
 {
@@ -83,6 +83,12 @@ public:
     // Renforts externes demandés (table RENFORT, script sql/renforts.sql) : id intervention -> organisme
     static QMap<int, QString> renforts();
     static bool demanderRenfort(int idIntervention, const QString &organisme, const QString &detail);
+    // Demande complète (fenêtre « Demander un renfort ») : organisme + véhicules + employés demandés.
+    // La table RENFORT est créée / complétée automatiquement dans la base commune si besoin.
+    static bool demanderRenfort(int idIntervention, const QString &organisme,
+                                int nbVehicules, const QString &typeVehicule,
+                                int nbEmployes, const QString &profilEmploye, const QString &detail);
+    static bool assurerTableRenfort();
     static bool annulerRenfort(int idIntervention);
 
     // Tous les employés avec leur disponibilité pour CETTE intervention (libres d'abord)

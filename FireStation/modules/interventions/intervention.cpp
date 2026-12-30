@@ -74,16 +74,15 @@ void chargerStatutsBase()
         while (it.hasNext())
             g_statutsBase << it.next().captured(1);
     }
-    qDebug() << "Statuts autorises par CK_INTERV_STATUT :" << g_statutsBase;
 }
 
-// Clé de comparaison d'un statut : sans accents ni majuscules, et sans les « e » en fin de mot,
-// pour que « Terminée » (application) corresponde à 'termine' (contrainte CK_INTERV_STATUT).
+// Clé de comparaison des statuts : sans accents, minuscules, et sans « e » final
+// (« Terminée », « terminee », « termine », « TERMINE » -> « termin »)
 QString cleStatut(const QString &s)
 {
     QStringList mots = normaliserLieu(s).split(' ', Qt::SkipEmptyParts);
     for (QString &m : mots)
-        while (m.size() > 3 && m.endsWith('e'))
+        while (m.size() > 3 && (m.endsWith('e') || m.endsWith('s')))
             m.chop(1);
     return mots.join(' ');
 }
@@ -93,9 +92,18 @@ QString statutVersBase(const QString &s)
     if (!g_statutsBaseCharges)
         chargerStatutsBase();
     const QString cle = cleStatut(s);
+    // 1) valeur autorisée par la contrainte CK_INTERV_STATUT de la base
     for (int i = 0; i < g_statutsBase.size(); ++i)
         if (cleStatut(g_statutsBase[i]) == cle)
             return g_statutsBase[i];
+    // 2) sinon, l'écriture déjà utilisée dans la table (ex. « termine »)
+    QSqlQuery q;
+    if (q.exec("SELECT DISTINCT STATUT FROM INTERVENTION WHERE STATUT IS NOT NULL"))
+        while (q.next()) {
+            const QString v = q.value(0).toString();
+            if (cleStatut(v) == cle)
+                return v;
+        }
     return s.toLower();                               // par défaut : minuscules, comme les lignes existantes
 }
 
@@ -395,33 +403,45 @@ bool Intervention::demarrerSiEnAttente(int id)
     return executer(q);
 }
 
-// ---------------------------------------------------------------- Scénario Arduino AA4
 bool Intervention::lireStatut(int id, QString *statut)
 {
     QSqlQuery q;
     q.prepare("SELECT STATUT FROM INTERVENTION WHERE ID_INTERVENTION = :id");
     q.bindValue(":id", id);
-    if (!executer(q) || !q.next())
-        return false;                                   // erreur Oracle (g_erreur rempli) ou introuvable
+    if (!executer(q))
+        return false;                       // erreur Oracle (message dans derniereErreur())
+    if (!q.next()) {
+        g_erreur.clear();                   // l'intervention n'existe pas
+        return false;
+    }
     if (statut)
-        *statut = statutDepuisBase(q.value(0).toString());
+        *statut = statutDepuisBase(q.value(0).toString());   // « termine » -> « Terminée »
     return true;
 }
 
 bool Intervention::marquerDepart(int id)
 {
     QSqlQuery q;
-    q.prepare("UPDATE INTERVENTION SET STATUT = :nouveau WHERE ID_INTERVENTION = :id AND UPPER(STATUT) = UPPER(:ancien)");
-    q.bindValue(":nouveau", statutVersBase("Terminée"));
+    q.prepare("UPDATE INTERVENTION SET STATUT = :t WHERE ID_INTERVENTION = :id AND STATUT = :c");
+    q.bindValue(":t", statutVersBase("Terminée"));
     q.bindValue(":id", id);
-    q.bindValue(":ancien", statutVersBase("En cours"));
+    q.bindValue(":c", statutVersBase("En cours"));
     if (!executer(q))
         return false;
     if (q.numRowsAffected() != 1) {
-        g_erreur = QObject::tr("Le statut n'a pas pu passer de « En cours » à « Terminée ».");
+        g_erreur = QObject::tr("le statut n'est plus « En cours » (départ déjà enregistré ?)");
         return false;
     }
     return true;
+}
+
+bool Intervention::terminer(int id)
+{
+    QSqlQuery q;
+    q.prepare("UPDATE INTERVENTION SET STATUT = :t WHERE ID_INTERVENTION = :id");
+    q.bindValue(":t", statutVersBase("Terminée"));
+    q.bindValue(":id", id);
+    return executer(q);
 }
 
 bool Intervention::modifier()

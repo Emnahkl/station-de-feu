@@ -2,7 +2,7 @@
 
 ## Ouvrir et lancer
 1. Qt Creator → **Ouvrir un projet** → `FireStation.pro` (kit Qt 6 MinGW 64 bits).
-2. Modules Qt nécessaires : Widgets, SQL (pilote QODBC), Charts, Multimedia, PrintSupport, Network.
+2. Modules Qt nécessaires : Widgets, SQL (pilote QODBC), Charts, Multimedia, PrintSupport, Network, **Serial Port** (maquette capteur de flamme).
 3. Tailscale connecté, serveur Oracle allumé → **Exécuter**.
 
 ## Pour chaque membre de l'équipe (6 PC)
@@ -34,6 +34,23 @@ Les tables existantes ne sont pas modifiées. Au démarrage, l'application ajout
 - Au premier lancement, ajoute seulement ce qui manque : colonnes `MODELE`, `DERNIERE_MAINTENANCE`, `KM_DERNIERE_MAINTENANCE` et la table d'historique `VEHICULE_EVENEMENTS` (+ séquence, trigger). Aucune donnée n'est supprimée.
 - Fonctions : CRUD, recherche / filtres / tri, tableau de bord, centre de notifications (alertes de maintenance toutes les minutes), maintenance prédictive (intervalle selon le kilométrage, frise des étapes), calendrier des événements, statistiques, recommandation d'un véhicule selon le type d'intervention, export CSV et PDF.
 - Messages clairs pour les erreurs courantes (immatriculation en double, véhicule encore lié à une intervention ou un équipement, serveur injoignable).
+
+## Demander un renfort
+Interventions → sélectionner une intervention → **Demander un renfort** : organisme, véhicules demandés
+(nombre + type), employés demandés (nombre + profil), détail → **Envoyer la demande**. Tout est enregistré
+dans la table `RENFORT` de la base commune (créée / complétée automatiquement, plus besoin de sql/renforts.sql).
+Recliquer sur le bouton pour une intervention qui a déjà un renfort propose de l'annuler.
+
+## Les 3 travaux Arduino
+Voir `LISEZMOI_ARDUINO.md` : maquette flamme (`READY`), barrière AA4 au clavier (`PRET`, Interventions → Barrière),
+badges RFID (`RFID_PRET`, Employés → Badges RFID). Une carte par travail ; plusieurs cartes peuvent être
+branchées sur le même PC, chaque module reconnaît la sienne.
+
+## Maquette capteur de flamme (Arduino)
+Voir `LISEZMOI_MAQUETTE.md` : câblage, programme `arduino/FireStation_Arduino/FireStation_Arduino.ino` avec `#define TRAVAIL 1`, déroulement.
+Une flamme crée une intervention « En attente » (gravité Élevée) dans la base commune ; le bouton
+« Pomper / Intervenir » passe l'intervention à « Terminée » et lance la pompe jusqu'à extinction de la flamme ; « Ignorer » la laisse « En attente » ; sans réponse en 16 s
+elle reste « En attente ». Historique dans la table `HISTORIQUE_CAPTEUR` (créée automatiquement).
 
 ## Déroulement
 1. **Connexion** : reconnaissance faciale ou identifiants. C'est la fenêtre du module Employés.
